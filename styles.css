@@ -26,6 +26,7 @@ h2{font-size:clamp(34px,5vw,58px)}
 .annc{background:var(--a);color:var(--p2);text-align:center;font-weight:600;font-size:14px;padding:9px 16px}
 .annc a{font-weight:700}
 /* sections */
+section.s,.hero{scroll-margin-top:66px}
 section.s{padding:90px 0}section.s.alt{background:#fff}section.s.dark{background:var(--p);color:var(--c)}
 .eyebrow{display:inline-block;font-weight:700;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--a);margin-bottom:14px}
 .lead{font-size:18px;max-width:640px}

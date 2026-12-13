@@ -135,7 +135,7 @@ window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); }
 function render() {
   applyTheme(); const r = route(); const app = $('#app'); let html;
   if (!CONFIGURED && r !== 'check') html = notConfigured();
-  else if (r === 'admin') html = isAdmin() ? header() + adminPage() : header() + authPage('Admin sign in', 'Only the Bikini Pickleball owner account can open the admin.');
+  else if (r === 'admin') html = header() + (isAdmin() ? adminPage() : S.session ? `<div class="page"><div class="wrap"><div class="lock"><div class="ic">\u26d4</div><h2 style="color:var(--p)">Admin only</h2><p class="lead" style="margin:10px auto 20px">You\u2019re signed in as ${esc(S.session.user.email)}, which isn\u2019t the owner account.</p><button class="btn" data-signout>Sign out and switch account</button></div></div></div>` : authPage('Admin sign in', 'Only the Bikini Pickleball owner account can open the admin.'));
   else if (r === 'account') html = header() + (S.session ? accountPage() : authPage());
   else if (r === 'members' || r === 'join') html = header() + membersPage(r === 'join');
   else if (r === 'reset') html = header() + resetPage();
@@ -157,7 +157,7 @@ function after(r) {
   $$('.reveal').forEach(el => io.observe(el));
   const bar = $('.bar i'); if (bar) setTimeout(() => bar.style.width = bar.dataset.w + '%', 300);
   if ($('#reg-form')) bindLanding();
-  if ($('.auth')) bindAuth();
+  if ($('#auth-form')) bindAuth();
   if ((r === 'members' || r === 'join') && isMember()) loadPosts();
   if (r === 'admin' && isAdmin()) bindAdmin();
   if (r === 'check') runChecks();
@@ -180,7 +180,7 @@ function header() {
   const acct = S.session ? `<a href="#account">Account</a>` : `<a href="#account">Sign in</a>`;
   const ann = C.announcement.on && C.announcement.text ? `<div class="annc">${esc(C.announcement.text)} ${C.announcement.link ? `<a href="#" data-go="${esc(C.announcement.link)}">${esc(C.announcement.link_label || 'More')}</a>` : ''}</div>` : '';
   return `${ann}<header class="hdr"><div class="wrap"><a class="logo" href="#" data-go="top"><img src="${logo()}" alt="Bikini Pickleball"></a>
-  <button class="menu-t" aria-label="Menu">☰</button><nav>${showLanding() ? '' : links}<a href="#members">Members</a>${S.session ? '' : `<a href="#join" class="btn gold sm" style="opacity:1;color:var(--p2)">${esc(C.nav_join?.label || 'Join')}</a>`}${isAdmin() ? '<a href="#admin">Admin</a>' : ''}${acct}</nav></div></header>`;
+  <button class="menu-t" aria-label="Menu">☰</button><nav>${showLanding() ? '' : links}<a href="#members">Members</a>${isAdmin() ? '<a href="#admin">Admin</a>' : ''}${acct}${S.session ? '' : `<a href="#join" class="btn gold sm" style="opacity:1;color:var(--p2)">${esc(C.nav_join?.label || 'Join')}</a>`}</nav></div></header>`;
 }
 function footer() {
   const F = S.content.footer;
@@ -209,7 +209,7 @@ function landingPage() {
    <div class="cd" id="cd"><div><b data-u="d">0</b><span>Days</span></div><div><b data-u="h">0</b><span>Hours</span></div><div><b data-u="m">0</b><span>Mins</span></div><div><b data-u="s">0</b><span>Secs</span></div></div>
    <p style="opacity:.75;font-size:14px">Closes ${esc(fmtSG(R.closes_at))}</p>` : ''}
    ${c.note ? `<p style="opacity:.8;font-size:14px;margin-top:20px">${esc(c.note)}</p>` : ''}
-   ${L.members_cta ? `<div style="margin-top:26px;padding-top:20px;border-top:1px solid rgba(255,255,255,.15)"><p style="opacity:.85;font-size:15px;margin:0 0 12px">${esc(L.members_cta_text)}</p><a class="btn gold" href="#join">${esc(L.members_cta)}</a></div>` : ''}</div>
+   ${L.members_cta ? `<div style="margin-top:26px;padding-top:20px;border-top:1px solid rgba(255,255,255,.15)"><p style="opacity:.85;font-size:15px;margin:0 0 12px">${esc(L.members_cta_text)}</p><div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn gold" href="#join">${esc(L.members_cta)}</a><a class="btn ghost" href="#account">Sign in</a></div></div>` : ''}</div>
   <div class="form reveal" id="form-box">${open ? `<h3>${esc(L.form_title)}</h3><form id="reg-form" novalidate>
    ${fld('name', 'text', 'autocomplete="name" maxlength="120"')}${fld('email', 'email', 'autocomplete="email" maxlength="254"')}
    <div class="row2">${fld('mobile', 'tel', 'autocomplete="tel" maxlength="40"')}${fld('dob', 'date', `max="${new Date().toISOString().slice(0, 10)}"`)}</div>
@@ -327,11 +327,12 @@ function bindAuth() {
       if (mode === 'up') {
         if (password.length < 8) return msg('Use at least 8 characters for your password.');
         const { data, error } = await sb.auth.signUp({ email, password, options: { data: { full_name: form.name.value.trim() }, emailRedirectTo: location.origin + '/#' + (back === 'account' ? 'members' : back) } });
-        if (error) return msg(error.message);
-        if (!data.session) return msg('Check your email and click the link to confirm your account, then sign in here.', 'ok');
+        if (error) return msg(/rate limit/i.test(error.message) ? 'Too many sign-ups right now. Please try again in a few minutes.' : error.message);
+        if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) { $$('[data-mode=in]')[0].click(); form.email.value = email; return msg('This email already has an account. Sign in below, or press "Forgot password?" to set a new password.', 'info'); }
+        if (!data.session) { $('#auth-form').innerHTML = `<div class="msg ok">Almost done! We sent a confirmation link to <b>${esc(email)}</b>. Click it, and you\u2019ll be signed in automatically. (Check your spam folder too.)</div><button type="button" class="btn" style="width:100%" onclick="location.reload()">I\u2019ve confirmed, sign me in</button>`; return; }
       } else {
         const { error } = await sb.auth.signInWithPassword({ email, password });
-        if (error) return msg(/confirm/i.test(error.message) ? 'Please confirm your email first. Check your inbox.' : 'Wrong email or password.');
+        if (error) return msg(/confirm/i.test(error.message) ? 'Please confirm your email first. Check your inbox (and spam) for the link.' : /rate limit/i.test(error.message) ? 'Too many attempts. Please wait a minute and try again.' : 'Wrong email or password. If you signed up with Google, use the Google button. Otherwise press "Forgot password?".');
       }
     } finally { b.disabled = false; }
   };
