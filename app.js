@@ -17,7 +17,7 @@ const DEFAULTS = {
   hero: { on: true, nav: '', eyebrow: 'Season 01 \u00b7 Singapore', title: 'Pickleball\nhas never\nlooked like this',
     subtitle: 'Eight players. One court. Real cash prizes, real rivalries and a beach-club attitude.',
     image: '', video: '', button: 'Watch now', button_link: 'watch', button2: 'Join the Members\u2019 Club', button2_link: 'join',
-    ticker: [{ text: 'Real matches' }, { text: 'Real prize money' }, { text: 'Fans vote' }, { text: 'Singapore' }, { text: 'Season 01' }] },
+    ticker_on: true, ticker_speed: 'Normal', ticker: [{ text: 'Real matches' }, { text: 'Real prize money' }, { text: 'Fans vote' }, { text: 'Singapore' }, { text: 'Season 01' }] },
   about: { on: true, nav: 'About', eyebrow: 'The show', title: 'About us', badges: [{ icon: '\ud83d\udcb0', text: 'Every match is for real money' }, { icon: '\ud83c\udfd3', text: 'Fast, filmed, competitive' }, { icon: '\ud83c\udf34', text: 'Beach-club energy' }],
     body: 'A competitive pickleball series with a beach-club attitude. Real matches, real rivalries, and a prize pool that grows all season.\n\nPlayers choose their own comfortable swimwear and cover options.', image: '' },
   format: { on: true, nav: 'Format', eyebrow: 'How it works', title: 'The format', items: [
@@ -36,7 +36,7 @@ const DEFAULTS = {
     { q: 'Do I need to wear a bikini?', a: 'No. Players choose their own comfortable swimwear and cover options.' },
     { q: 'How do I get exclusive content?', a: 'Create a free account in the Members’ Club. Once approved you can see members-only posts and videos.' } ] },
   members_teaser: { on: true, nav: '', eyebrow: 'Members’ Club', title: 'Get closer to the court',
-    text: 'Behind-the-scenes clips, early announcements and members-only content.', button: 'Join or sign in' },
+    text: 'Behind-the-scenes clips, early announcements and members-only content.', button: 'Join free' },
   contact: { on: true, nav: 'Contact', eyebrow: 'Say hi', title: 'Get in touch', text: 'Partnerships, press or questions? Reach us here.',
     email: '', instagram: '', tiktok: '', youtube: '' },
   footer: { text: '© 2026 Bikini Pickleball. All rights reserved.', links: [] },
@@ -280,20 +280,20 @@ const head = (x, light) => `<div class="sh">${x.eyebrow ? `<span class="eyebrow"
 function hero(x) {
   const media = x.video ? (ytId(x.video) ? `<img src="https://i.ytimg.com/vi/${ytId(x.video)}/maxresdefault.jpg" alt="">` : /\.(mp4|webm)(\?|$)/i.test(x.video) ? `<video src="${esc(safeUrl(x.video))}" autoplay muted loop playsinline></video>` : '') : '';
   const img = !media && x.image ? `<img src="${esc(safeUrl(x.image))}" alt="">` : '';
-  const tick = (x.ticker || []).filter(t => t.text); const tk = tick.map(t => `<span>${esc(t.text)}</span><i>●</i>`).join('');
+  const tick = x.ticker_on === false ? [] : (x.ticker || []).filter(t => t.text); const spd = { Slow: 50, Normal: 30, Fast: 16 }[x.ticker_speed] || 30; const tk = tick.map(t => `<span>${esc(t.text)}</span><i>●</i>`).join('');
   return `<section class="hero" id="s-hero"><div class="wrap"><div class="hero-head reveal">${x.eyebrow ? `<span class="eyebrow">${esc(x.eyebrow)}</span>` : ''}<h1>${esc(x.title)}</h1></div>
-  <div class="hero-card reveal">${media || img || `<div class="hero-art"><div class="ball"></div><img src="/assets/icon.png" alt=""></div>`}<div class="hero-ov">
+  <div class="hero-card reveal ${media || img ? '' : 'plain'}">${media || img || `<div class="hero-art"><svg class="court" viewBox="0 0 1000 500" preserveAspectRatio="none" aria-hidden="true"><rect x="60" y="40" width="880" height="420" rx="4"/><line x1="500" y1="40" x2="500" y2="460"/><line x1="360" y1="40" x2="360" y2="460"/><line x1="640" y1="40" x2="640" y2="460"/><line x1="60" y1="250" x2="360" y2="250"/><line x1="640" y1="250" x2="940" y2="250"/></svg></div>`}<div class="hero-ov">
    <p>${esc(x.subtitle)}</p><div class="ctas">${x.button ? `<a class="btn gold" href="#" ${x.video ? 'data-herovid' : `data-go="${esc(x.button_link)}"`}>${x.video ? '▶ ' : ''}${esc(x.button)}</a>` : ''}${x.button2 ? `<a class="btn glass" href="#" data-go="${esc(x.button2_link)}">${esc(x.button2)}</a>` : ''}</div></div></div></div>
-  ${tick.length ? `<div class="ticker" aria-hidden="true"><div class="tk-in">${tk}${tk}${tk}${tk}</div></div>` : ''}</section>`;
+  ${tick.length ? `<div class="ticker" aria-hidden="true"><div class="tk-in" style="animation-duration:${spd}s">${tk}${tk}${tk}${tk}</div></div>` : ''}</section>`;
 }
 function about(x, k) {
   return sec(k, 'about', `<div class="grid2"><div>${head(x)}${(x.badges || []).length ? `<div class="badges">${x.badges.map(b => `<div class="badge"><span>${esc(b.icon)}</span>${esc(b.text)}</div>`).join('')}</div>` : ''}<p class="lead pre">${esc(x.body)}</p></div>
-  <div class="blob">${x.image ? `<img src="${esc(safeUrl(x.image))}" alt="">` : `<div class="blob-ball"></div>`}</div></div>`);
+  <div class="blob">${x.image ? `<img src="${esc(safeUrl(x.image))}" alt="">` : `<div class="about-art"><svg class="court" viewBox="0 0 500 1000" preserveAspectRatio="none" aria-hidden="true"><rect x="40" y="60" width="420" height="880" rx="4"/><line x1="40" y1="500" x2="460" y2="500"/><line x1="40" y1="360" x2="460" y2="360"/><line x1="40" y1="640" x2="460" y2="640"/><line x1="250" y1="60" x2="250" y2="360"/><line x1="250" y1="640" x2="250" y2="940"/></svg><img src="/assets/logo.png" alt=""></div>`}</div></div>`);
 }
 function format(x, k) { return sec(k, 'alt', `${head(x)}<div class="cards">${(x.items || []).map(i => `<div class="card"><div class="ic">${esc(i.icon)}</div><h3>${esc(i.title)}</h3><p class="pre">${esc(i.text)}</p></div>`).join('')}</div>`); }
 function prize(x, k) {
   const p = S.prize || { current_amount: 0, target_amount: 1, currency: 'SGD', season: '' }; const w = Math.min(100, Math.round(p.current_amount / p.target_amount * 100));
-  return sec(k, 'dark', `${head(x, true)}<p class="lead" style="margin:14px 0 26px">${esc(x.text)}</p><div class="prize-amt">${esc(money(p.current_amount, p.currency))}</div>
+  return sec(k, 'dark', `${head(x, true)}<p class="lead" style="margin:14px auto 26px">${esc(x.text)}</p><div class="prize-amt">${esc(money(p.current_amount, p.currency))}</div>
   <div class="bar"><i data-w="${w}"></i></div><div style="opacity:.8;font-size:14px">${w}% of the ${esc(money(p.target_amount, p.currency))} target${p.season ? ' · ' + esc(p.season) : ''}</div>
   ${x.show_items && S.prizeItems.length ? `<div class="prize-list">${S.prizeItems.map(i => `<div><span>${esc(i.label)}</span><b>${esc(money(i.amount, p.currency))}</b></div>`).join('')}</div>` : ''}`);
 }
@@ -477,7 +477,7 @@ const SCHEMA = {
   seo: { label: 'Search & sharing', fields: [T('title', 'Browser tab title'), TA('description', 'Search description')] },
   announcement: { label: 'Announcement bar', fields: [TOG('on', 'Show the announcement bar'), T('text', 'Message'), T('link_label', 'Link text'), LNK('link', 'Link goes to')] },
   layout: { label: 'Section order', special: 'layout' },
-  hero: { label: 'Top banner', fields: [SHOW, EB, TA('title', 'Big title'), TA('subtitle', 'Subtitle'), IMG('image', 'Big photo'), T('video', 'Video link (optional; YouTube, Vimeo or .mp4, plays from button 1)'), T('button', 'Button 1 text'), LNK('button_link', 'Button 1 goes to'), T('button2', 'Button 2 text'), LNK('button2_link', 'Button 2 goes to'), LIST('ticker', 'Scrolling ticker words', [T('text', 'Word or phrase')], 'text')] },
+  hero: { label: 'Top banner', fields: [SHOW, EB, TA('title', 'Big title'), TA('subtitle', 'Subtitle'), IMG('image', 'Big photo'), T('video', 'Video link (optional; YouTube, Vimeo or .mp4, plays from button 1)'), T('button', 'Button 1 text'), LNK('button_link', 'Button 1 goes to'), T('button2', 'Button 2 text'), LNK('button2_link', 'Button 2 goes to'), TOG('ticker_on', 'Show the moving ticker tape'), { key: 'ticker_speed', type: 'select', label: 'Ticker speed', options: ['Slow', 'Normal', 'Fast'] }, LIST('ticker', 'Ticker tape words', [T('text', 'Word or phrase')], 'text')] },
   about: { label: 'About', fields: [SHOW, NAV, EB, TI, LIST('badges', 'Highlight badges', [T('icon', 'Emoji'), T('text', 'Text')], 'text'), TA('body', 'Text'), IMG('image', 'Photo')] },
   format: { label: 'Format', fields: [SHOW, NAV, EB, TI, LIST('items', 'Cards', [T('icon', 'Emoji'), T('title', 'Title'), TA('text', 'Text')], 'title')] },
   prize: { label: 'Prize section', fields: [SHOW, NAV, EB, TI, TA('text', 'Text'), TOG('show_items', 'Show the prize breakdown')], note: 'Amounts are edited under Prize pool.' },
@@ -513,6 +513,7 @@ function getP(o, path) { return path.reduce((a, k) => a?.[k], o); }
 function setP(o, path, v) { const last = path[path.length - 1]; const p = getP(o, path.slice(0, -1)); p[last] = v; }
 function fieldHtml(f, path, val) {
   const id = 'f' + path.join('_'); const dp = esc(JSON.stringify(path)); const hint = f.hint ? `<div class="hint">${esc(f.hint)}</div>` : '';
+  if (f.type === 'select') return `<div class="fld"><label for="${id}">${esc(f.label)}</label><select id="${id}" data-p="${dp}">${f.options.map(o => `<option ${o === (val || f.options[1]) ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>${hint}</div>`;
   if (f.type === 'toggle') return `<label class="tog"><input type="checkbox" data-p="${dp}" ${val ? 'checked' : ''}> ${esc(f.label)}</label>`;
   if (f.type === 'textarea') return `<div class="fld"><label for="${id}">${esc(f.label)}</label><textarea id="${id}" rows="3" data-p="${dp}">${esc(val)}</textarea>${hint}</div>`;
   if (f.type === 'color') return `<div class="fld"><label>${esc(f.label)}</label><div class="imgf"><input type="color" data-p="${dp}" value="${esc(val)}" style="width:60px;height:40px;padding:2px"><input type="text" data-p="${dp}" value="${esc(val)}"></div></div>`;
