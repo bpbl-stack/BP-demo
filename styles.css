@@ -436,3 +436,21 @@ section.s .socials{justify-content:center}
 .hdr .pill{padding:0 12px 0 12px}.hdr .logo{padding-left:10px}
 .pz-total,.pz-grid{max-width:880px}.prize .prize-amt{text-shadow:none}
 @media(max-width:600px){.pz-grid .pz-card:last-child:nth-child(even){grid-column:1/-1}}
+/* content section */
+.c-adds{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:26px}
+.cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:22px;margin-top:40px;text-align:left}
+.citem{display:flex;flex-direction:column;background:var(--c);border:1px solid var(--line);border-radius:22px;overflow:hidden;padding:0;cursor:pointer;color:inherit;font:inherit;text-align:left;transition:transform .2s,box-shadow .2s}
+button.citem:hover{transform:translateY(-4px);box-shadow:0 18px 40px rgba(92,1,29,.14)}
+.citem.edit{cursor:default}
+.c-media{position:relative;aspect-ratio:4/3;background:linear-gradient(150deg,#7a0a2c,var(--p) 60%,var(--p2));overflow:hidden}
+.vid-p .c-media{aspect-ratio:16/10}
+.c-media img,.c-media video{width:100%;height:100%;object-fit:cover;display:block}
+.c-ph{position:absolute;inset:0;display:grid;place-items:center;color:rgba(250,243,230,.35);font-size:44px}
+.c-play{position:absolute;left:50%;top:50%;width:62px;height:62px;margin:-31px 0 0 -31px;border-radius:50%;background:rgba(255,255,255,.92);color:var(--p);display:grid;place-items:center;font-size:20px;box-shadow:0 10px 30px rgba(0,0,0,.3);padding-left:4px}
+.c-kind{position:absolute;top:12px;left:12px;background:var(--a);color:var(--p2);font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;padding:5px 10px;border-radius:999px}
+.c-body{padding:18px 20px 22px}
+.c-body h3{font-size:24px;color:var(--p);margin:0 0 6px}
+.c-body p{margin:0;font-size:15px;line-height:1.6;color:var(--ink);display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.citem.edit .c-body p{display:block;-webkit-line-clamp:unset}
+.citem .ptools{position:relative}
+.cgrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),360px));justify-content:center}.c-media,.vid-p .c-media{aspect-ratio:16/10}

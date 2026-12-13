@@ -27,7 +27,7 @@ const DEFAULTS = {
     { icon: '🏆', title: 'Prizes', text: 'Cash for the champion plus individual awards.' } ] },
   prize: { on: true, nav: 'Prizes', eyebrow: 'Prize pool', title: 'What’s at stake', text: 'The pool grows as the season goes on.', show_items: true },
   players: { on: true, nav: 'Players', eyebrow: 'The line-up', title: 'The players', intro: '', empty: 'Players will be revealed soon. Stay tuned.', items: [] },
-  schedule: { on: true, nav: 'Events', eyebrow: 'What\u2019s next', title: 'Events', empty: 'Dates announced soon.', items: [] },
+  schedule: { on: true, nav: 'Content', eyebrow: 'Latest', title: 'Content', empty: 'New posts and videos are coming soon.', items: [] },
   watch: { on: true, nav: 'Videos', eyebrow: 'Episodes', title: 'Videos', intro: 'Matches, behind the scenes and interviews.', empty: 'Episodes drop soon. Join the Members\u2019 Club to be first to watch.', items: [] },
   gallery: { on: false, nav: 'Gallery', eyebrow: 'Behind the scenes', title: 'Gallery', items: [] },
   sponsors: { on: false, nav: 'Partners', eyebrow: 'Partners', title: 'Our partners', items: [] },
@@ -123,6 +123,7 @@ async function loadPublic() {
     sb.from('prize_items').select('*').order('sort')]);
   if (S.editing) return;
   if (c.data?.data) S.content = merge(clone(DEFAULTS), c.data.data);
+  const sc = S.content.schedule; if (sc.nav === 'Events') sc.nav = 'Content'; if (sc.title === 'Events') sc.title = 'Content'; if (/^What.s next$/.test(sc.eyebrow)) sc.eyebrow = 'Latest'; if (sc.empty === 'Dates announced soon.') sc.empty = DEFAULTS.schedule.empty;
   S.content.order = [...S.content.order.filter(k => DEFAULTS.order.includes(k)), ...DEFAULTS.order.filter(k => !S.content.order.includes(k))];
   if (r.data) S.reg = { ...r.data, content: merge(clone(REG_DEFAULT.content), r.data.content || {}) };
   if (p.data) S.prize = p.data; if (pi.data) S.prizeItems = pi.data;
@@ -255,6 +256,19 @@ function bindEditor() {
     $('#vc-ok').onclick = () => { const u = $('#vc-url').value.trim(); if (u && !safeUrl(u)) return toast('That doesn’t look like a link. It should start with https://', true); S.hist.push(snap()); pl.video = u; $('#modal').hidden = true; changed(); };
   });
   $$('[data-gotab]').forEach(b => b.onclick = async () => { if (S.dirty && !(await saveEditing())) return; S.editing = false; S.draft = clone(S.content); S.adminTab = b.dataset.gotab; go('admin'); });
+  const CL = () => S.content.schedule.items = S.content.schedule.items || [];
+  $$('[data-cadd]').forEach(b => b.onclick = () => { S.hist.push(snap()); const v = b.dataset.cadd === 'video'; CL().unshift({ kind: v ? 'video' : 'post', title: v ? 'New video' : 'New post', text: v ? '' : 'Write something here.', image: '', video: '' }); changed();
+    setTimeout(() => { const c = $('.citem.edit'); if (c) { c.scrollIntoView({ block: 'center' }); if (v) c.querySelector('[data-cm="video"]').click(); else c.querySelector('h3 .ed').focus(); } }, 120); });
+  $$('[data-cdel]').forEach(b => b.onclick = () => { const i = +b.dataset.cdel; if (!window.confirm(`Delete “${CL()[i].title || 'this post'}”?`)) return; S.hist.push(snap()); CL().splice(i, 1); changed(); });
+  $$('[data-cmv]').forEach(b => b.onclick = () => { const i = +b.dataset.i, j = i + +b.dataset.cmv, a = CL(); if (j < 0 || j >= a.length) return; S.hist.push(snap()); [a[i], a[j]] = [a[j], a[i]]; changed(); });
+  $$('[data-cm]').forEach(b => b.onclick = () => { const it = CL()[+b.dataset.i];
+    if (b.dataset.cm === 'clear') { S.hist.push(snap()); it.image = ''; return changed(); }
+    if (b.dataset.cm === 'image') return pick('image/*', url => { S.hist.push(snap()); it.image = url; changed(); });
+    modal(`<h3 class="h" style="font-size:28px;color:var(--p);margin-bottom:6px">Add the video</h3><p class="muted" style="margin-top:0">Pick one.</p>
+      <div class="vchoice"><input id="vc-url" placeholder="Paste a YouTube, Instagram, TikTok or Vimeo link" value="${esc(it.video || '')}"><button class="btn gold" id="vc-ok">Use this link</button><div class="or">or</div><button class="btn" id="vc-up">⬆ Upload a video from my device</button></div>`);
+    $('#vc-up').onclick = () => pick('video/*', url => { S.hist.push(snap()); it.video = url; $('#modal').hidden = true; changed(); });
+    $('#vc-ok').onclick = () => { const u = $('#vc-url').value.trim(); if (u && !safeUrl(u)) return toast('That doesn’t look like a link. It should start with https://', true); S.hist.push(snap()); it.video = u; $('#modal').hidden = true; changed(); };
+  });
   $('#ed-save').onclick = saveEditing; $('#ed-undo').onclick = undoEdit;
   if ($('#ed-x')) $('#ed-x').onclick = () => { $('.ed-help').remove(); localStorage.setItem('bp_edhelp', '1'); };
   $('#ed-cancel').onclick = () => { if (!S.dirty || window.confirm('Throw away the changes you haven\u2019t saved?')) stopEditing(true); };
@@ -381,10 +395,18 @@ function players(x, k) {
   const add = ed ? `<button type="button" class="player add" data-padd>＋<span>Add a player</span></button>` : '';
   return sec(k, '', `${head(x, false, k)}${x.intro || ed ? `<p class="lead pre" style="margin-top:14px">${E([k, 'intro'], x.intro)}</p>` : ''}${it.length || ed ? `<div class="players">${it.map(card).join('')}${add}</div>` : `<div class="empty">${E([k, 'empty'], x.empty)}</div>`}`);
 }
+function cImg(c) { if (c.image) return safeUrl(c.image); const y = ytId(c.video); return y ? `https://i.ytimg.com/vi/${y}/hqdefault.jpg` : ''; }
 function schedule(x, k) {
-  const it = x.items || [];
-  return sec(k, 'alt', `<div class="row-head">${head(x, false, k)}${it.length > 1 ? `<div class="car-btns"><button class="cbtn" data-car="-1" aria-label="Previous">← Prev</button><button class="cbtn" data-car="1" aria-label="Next">Next →</button></div>` : ''}</div>
-  ${it.length ? `<div class="car" id="car">${it.map((e, n) => `<article class="ev">${e.image ? `<img src="${esc(safeUrl(e.image))}" alt="" loading="lazy">` : '<div class="ev-art"></div>'}<span class="date">${E([k, 'items', n, 'date'], e.date)}</span><div class="ev-body"><h3>${E([k, 'items', n, 'title'], e.title)}</h3>${e.location ? `<div class="loc">📍 ${esc(e.location)}</div>` : ''}${e.details ? `<p class="pre">${esc(e.details)}</p>` : ''}${safeUrl(e.link) ? `<a class="btn gold sm" href="${esc(safeUrl(e.link))}" target="_blank" rel="noopener">${esc(e.link_label || 'Details')}</a>` : ''}</div></article>`).join('')}</div>` : `<div class="empty">${E([k, 'empty'], x.empty)}</div>`}`);
+  const it = x.items || []; const ed = ED();
+  const card = (c, i) => { const vid = c.kind === 'video'; const im = cImg(c);
+    const media = im ? `<img src="${esc(im)}" alt="" loading="lazy">` : vid && /\.(mp4|webm|mov|m4v)(\?|$)/i.test(c.video || '') ? `<video src="${esc(safeUrl(c.video))}#t=0.5" muted playsinline preload="metadata"></video>` : `<div class="c-ph">${vid ? '▶' : '✦'}</div>`;
+    const tag = ed ? 'div' : 'button';
+    return `<${tag} class="citem ${vid ? 'vid-p' : 'txt-p'} ${ed ? 'edit' : ''}" ${ed ? '' : `data-citem="${i}"`}><div class="c-media">${media}${vid ? '<span class="c-play">▶</span>' : ''}<span class="c-kind">${vid ? 'Video' : 'Post'}</span></div>
+      <div class="c-body"><h3>${E([k, 'items', i, 'title'], c.title)}</h3>${c.text || ed ? `<p class="pre">${E([k, 'items', i, 'text'], c.text)}</p>` : ''}</div>
+      ${ed ? `<div class="ptools"><button type="button" data-cm="image" data-i="${i}">🖼 ${vid ? 'Cover image' : 'Photo'}</button>${vid ? `<button type="button" data-cm="video" data-i="${i}">🎬 Video link</button>` : ''}${c.image ? `<button type="button" data-cm="clear" data-i="${i}">✖ Remove image</button>` : ''}
+        <span class="prow"><button type="button" data-cmv="-1" data-i="${i}" ${i ? '' : 'disabled'} aria-label="Move earlier">←</button><button type="button" data-cmv="1" data-i="${i}" ${i < it.length - 1 ? '' : 'disabled'} aria-label="Move later">→</button><button type="button" class="del" data-cdel="${i}">🗑 Delete</button></span></div>` : ''}</${tag}>`; };
+  const adds = ed ? `<div class="c-adds"><button type="button" class="btn gold" data-cadd="video">＋ Add a video</button><button type="button" class="btn" data-cadd="post">＋ Add a text post</button></div>` : '';
+  return sec(k, 'alt', `${head(x, false, k)}${adds}${it.length ? `<div class="cgrid">${it.map(card).join('')}</div>` : `<div class="empty">${E([k, 'empty'], x.empty)}</div>`}`);
 }
 function watch(x, k) {
   const it = x.items || []; const cats = [...new Set(it.map(v => (v.category || '').trim()).filter(Boolean))];
@@ -414,6 +436,8 @@ function bindMainInteractions() {
     modal(`<div class="grid2" style="gap:24px;align-items:start">${p.video ? `<div>${embedHtml(p.video)}</div>` : p.photo ? `<img class="img-r" style="aspect-ratio:3/4" src="${esc(safeUrl(p.photo))}" alt="">` : ''}<div><span class="eyebrow">${esc(p.tagline || '')}</span><h2 style="color:var(--p)">${esc(p.name)}</h2>
     ${p.country ? `<p class="muted">${esc(p.country)}</p>` : ''}<p class="pre">${esc(p.bio || '')}</p>${ig ? `<a class="btn" href="https://instagram.com/${esc(ig)}" target="_blank" rel="noopener">@${esc(ig)} on Instagram</a>` : ''}</div></div>`); });
   $$('[data-vid]').forEach(b => b.onclick = () => { const v = C.watch.items[+b.dataset.vid]; modal(`<h3 class="h" style="font-size:26px;color:var(--p);margin-bottom:12px">${esc(v.title)}</h3>${embedHtml(v.url)}${v.description ? `<p class="pre">${esc(v.description)}</p>` : ''}`); });
+  $$('[data-citem]').forEach(b => b.onclick = () => { const c = C.schedule.items[+b.dataset.citem]; const im = cImg(c);
+    modal(`${c.kind === 'video' && c.video ? embedHtml(c.video) : im ? `<img src="${esc(im)}" style="border-radius:14px;width:100%;max-height:60vh;object-fit:cover" alt="">` : ''}<h3 class="h" style="font-size:30px;color:var(--p);margin:18px 0 8px">${esc(c.title)}</h3>${c.text ? `<p class="pre" style="font-size:16px;line-height:1.7">${esc(c.text)}</p>` : ''}`); });
   $$('[data-gal]').forEach(b => b.onclick = () => { const g = C.gallery.items[+b.dataset.gal]; modal(`<img src="${esc(safeUrl(g.image))}" style="border-radius:12px;margin:0 auto" alt="">${g.caption ? `<p class="center">${esc(g.caption)}</p>` : ''}`); });
 }
 
@@ -563,7 +587,7 @@ const SCHEMA = {
   prize: { label: 'Prize section', fields: [SHOW, NAV, EB, TI, TA('text', 'Text'), TOG('show_items', 'Show the prize breakdown')], note: 'Amounts are edited under Prize pool.' },
   players: { label: 'Players', fields: [SHOW, NAV, EB, TI, TA('intro', 'Intro'), T('empty', 'Text when no players yet'),
     LIST('items', 'Players', [T('name', 'Name'), T('tagline', 'Tagline'), IMG('photo', 'Photo'), { key: 'video', type: 'video', label: 'Video (upload, or paste a YouTube, Instagram, TikTok or Vimeo link)' }, T('country', 'Country'), T('instagram', 'Instagram handle'), TA('bio', 'Bio')], 'name')] },
-  schedule: { label: 'Schedule', fields: [SHOW, NAV, EB, TI, T('empty', 'Text when empty'), LIST('items', 'Events', [T('date', 'Date (e.g. 12 Feb 2027)'), T('title', 'Event'), IMG('image', 'Photo'), T('location', 'Location'), TA('details', 'Details'), T('link', 'Button link (optional)'), T('link_label', 'Button text')], 'title')] },
+  schedule: { label: 'Content (videos and posts)', fields: [SHOW, NAV, EB, TI, T('empty', 'Text when empty'), LIST('items', 'Posts', [{ key: 'kind', type: 'select', label: 'Type', options: ['video', 'post'] }, T('title', 'Title'), TA('text', 'Text'), IMG('image', 'Cover image or photo'), { key: 'video', type: 'video', label: 'Video link (for video posts)' }], 'title')] },
   watch: { label: 'Videos', fields: [SHOW, NAV, EB, TI, TA('intro', 'Intro'), T('empty', 'Text when empty'), LIST('items', 'Videos (the first one is shown big)', [T('title', 'Title'), T('category', 'Category (e.g. Matches, Behind the scenes)'), T('url', 'YouTube, Vimeo or .mp4 link'), IMG('thumbnail', 'Thumbnail (optional, YouTube is automatic)'), TA('description', 'Description')], 'title')] },
   gallery: { label: 'Gallery', fields: [SHOW, NAV, EB, TI, LIST('items', 'Photos', [IMG('image', 'Photo'), T('caption', 'Caption')], 'caption')] },
   sponsors: { label: 'Partners', fields: [SHOW, NAV, EB, TI, LIST('items', 'Partners', [T('name', 'Name'), IMG('logo', 'Logo'), T('url', 'Website')], 'name')] },
@@ -578,7 +602,7 @@ const SCHEMA = {
   account: { label: 'Sign-in page text', fields: [TI, TA('intro', 'Intro')] },
   landing: { label: 'Landing page extras', fields: [EB, T('countdown_label', 'Countdown label'), T('form_title', 'Form title'), TA('success', 'Message after signing up'), TA('duplicate', 'Message if already registered'), T('members_cta', 'Members button text (leave empty to hide)'), T('members_cta_text', 'Text above the members button'), T('members_link', 'Members link text')], note: 'Headline, pitch and form wording are under Registration.' }
 };
-const SEC_NAMES = { hero: 'Top banner', about: 'About', format: 'Format', prize: 'Prize pool', players: 'Players', schedule: 'Events', watch: 'Videos', gallery: 'Gallery', sponsors: 'Partners', faq: 'FAQ', members_teaser: 'Members promo', contact: 'Contact' };
+const SEC_NAMES = { hero: 'Top banner', about: 'About', format: 'Format', prize: 'Prize pool', players: 'Players', schedule: 'Content', watch: 'Videos', gallery: 'Gallery', sponsors: 'Partners', faq: 'FAQ', members_teaser: 'Members promo', contact: 'Contact' };
 const TABS = [['content', 'Website content'], ['registration', 'Registration & reveal'], ['signups', 'Sign-ups'], ['members', 'Members'], ['posts', 'Members content'], ['polls', 'Fan vote & polls'], ['lounge', 'After Dark page'], ['prize', 'Prize pool'], ['activity', 'Activity log']];
 
 function adminPage() {
