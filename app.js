@@ -13,7 +13,7 @@ const DEFAULTS = {
   seo: { title: 'Bikini Pickleball', description: 'Eight players. One court. Real prizes. The boldest pickleball show in Singapore.' },
   theme: { primary: '#5c011d', cream: '#faf3e6', accent: '#e8b04a', logo: '/assets/logo.png' },
   announcement: { on: false, text: 'Season 01 is coming. Join the Members’ Club for first access.', link_label: 'Join now', link: 'members' },
-  order: ['hero', 'watch', 'about', 'format', 'prize', 'players', 'schedule', 'members_teaser', 'gallery', 'sponsors', 'faq', 'contact'],
+  order: ['hero', 'watch', 'format', 'prize', 'players', 'schedule', 'members_teaser', 'gallery', 'sponsors', 'faq', 'contact'],
   hero: { on: true, nav: '', eyebrow: 'Season 01 \u00b7 Singapore', title: 'Pickleball\nhas never\nlooked like this',
     subtitle: 'Eight players. One court. Real cash prizes, real rivalries and a beach-club attitude.',
     image: '', video: '', button: 'Watch now', button_link: 'watch', button2: 'Join the Members\u2019 Club', button2_link: 'join',
@@ -25,22 +25,22 @@ const DEFAULTS = {
     { icon: '🔥', title: 'Weekly matches', text: 'Doubles and singles, filmed and released every week.' },
     { icon: '🗳️', title: 'Fans vote', text: 'Fans help decide the Fan Favourite award.' },
     { icon: '🏆', title: 'Prizes', text: 'Cash for the champion plus individual awards.' } ] },
-  prize: { on: true, nav: 'Prizes', eyebrow: 'Prize pool', title: 'What’s at stake', text: 'The pool grows as the season goes on.', show_items: true },
+  prize: { on: true, nav: 'Prizes', eyebrow: 'Prize pool', title: 'What’s at stake', text: 'The pool grows as the season goes on.', boxes: [{ label: '1st place', amount: 'SGD 5,000', note: '' }, { label: '2nd place', amount: 'SGD 2,500', note: '' }, { label: '3rd place', amount: 'SGD 1,000', note: '' }, { label: 'MVP', amount: 'SGD 500', note: '' }, { label: 'Fan favourite', amount: 'SGD 500', note: '' }] },
   players: { on: true, nav: 'Players', eyebrow: 'The line-up', title: 'The players', intro: '', empty: 'Players will be revealed soon. Stay tuned.', items: [] },
-  schedule: { on: true, nav: 'Content', eyebrow: 'Latest', title: 'Content', empty: 'New posts and videos are coming soon.', items: [] },
-  watch: { on: true, nav: 'Videos', eyebrow: 'Episodes', title: 'Videos', intro: 'Matches, behind the scenes and interviews.', empty: 'Episodes drop soon. Join the Members\u2019 Club to be first to watch.', items: [] },
+  schedule: { on: true, nav: 'Content', eyebrow: 'Latest', title: 'Content', empty: 'New posts and episodes are coming soon.', items: [] },
+  watch: { on: true, nav: 'Episodes', eyebrow: 'Watch the show', title: 'Episodes', intro: 'Matches, behind the scenes and interviews.', empty: 'Episodes drop soon. Join the Members\u2019 Club to be first to watch.', items: [] },
   gallery: { on: false, nav: 'Gallery', eyebrow: 'Behind the scenes', title: 'Gallery', items: [] },
   sponsors: { on: false, nav: 'Partners', eyebrow: 'Partners', title: 'Our partners', items: [] },
   faq: { on: true, nav: 'FAQ', eyebrow: 'Questions', title: 'FAQ', items: [
     { q: 'Who can take part?', a: 'Players aged 21 and over. Register your interest while registrations are open and we will be in touch.' },
     { q: 'Do I need to wear a bikini?', a: 'No. Players choose their own comfortable swimwear and cover options.' },
-    { q: 'How do I get exclusive content?', a: 'Create a free account in the Members’ Club. Once approved you can see members-only posts and videos.' } ] },
+    { q: 'How do I get exclusive content?', a: 'Create a free account in the Members’ Club. Once approved you can see members-only posts and episodes.' } ] },
   members_teaser: { on: true, nav: '', eyebrow: 'Members’ Club', title: 'Get closer to the court',
     text: 'Behind-the-scenes clips, early announcements and members-only content.', button: 'Join free' },
   contact: { on: true, nav: 'Contact', eyebrow: 'Say hi', title: 'Get in touch', text: 'Partnerships, press or questions? Reach us here.',
     email: '', instagram: '', tiktok: '', youtube: '' },
   footer: { text: '© 2026 Bikini Pickleball. All rights reserved.', links: [] },
-  members: { title: 'Members’ Club', intro: 'Sign in to see exclusive posts, videos and early news.',
+  members: { title: 'Members’ Club', intro: 'Sign in to see exclusive posts, episodes and early news.',
     pending: 'Thanks for joining! Your membership is waiting for approval. We’ll let you in shortly.',
     empty: 'No exclusive content yet. Check back soon.', auto_approve: false },
   account: { title: 'Sign in', intro: 'Members, sign in here.' },
@@ -127,6 +127,8 @@ async function loadPublic() {
   S.content.order = [...S.content.order.filter(k => DEFAULTS.order.includes(k)), ...DEFAULTS.order.filter(k => !S.content.order.includes(k))];
   if (r.data) S.reg = { ...r.data, content: merge(clone(REG_DEFAULT.content), r.data.content || {}) };
   if (p.data) S.prize = p.data; if (pi.data) S.prizeItems = pi.data;
+  if (!c.data?.data?.prize?.boxes && S.prizeItems.length) { const cur = S.prize?.currency || 'SGD'; const bx = S.prizeItems.slice(0, 5).map(i => ({ label: i.label || 'Prize', amount: money(i.amount, cur), note: '' })); const ord = ['1st', '2nd', '3rd', '4th', '5th']; while (bx.length < 5) bx.push({ label: ord[bx.length] + ' place', amount: 'TBA', note: '' }); S.content.prize.boxes = bx; }
+  const wt = S.content.watch; if (wt.nav === 'Videos') wt.nav = 'Episodes'; if (wt.title === 'Videos') wt.title = 'Episodes'; if (wt.eyebrow === 'Episodes') wt.eyebrow = 'Watch the show';
   S.loadErr = c.error || r.error ? (c.error || r.error).message : null;
 }
 async function loadProfile() {
@@ -240,6 +242,9 @@ function bindEditor() {
   $$('[data-ei]').forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*';
     f.onchange = async () => { const file = f.files[0]; if (!file) return; const url = await uploadPublic(file); if (url) { S.hist.push(snap()); setP(S.content, JSON.parse(b.dataset.ei), url); S.dirty = true; render(); } }; f.click(); });
   $$('[data-edmore]').forEach(b => b.onclick = async e => { e.preventDefault(); e.stopPropagation(); if (S.dirty && !(await saveEditing())) return; S.editing = false; S.draft = clone(S.content); S.adminTab = 'content'; S.adminSec = b.dataset.edmore; go('admin'); });
+  const ZB = () => S.content.prize.boxes = S.content.prize.boxes || [];
+  $$('[data-zadd]').forEach(b => b.onclick = () => { S.hist.push(snap()); ZB().push({ label: 'New prize', amount: 'SGD 0', note: '' }); changed(); });
+  $$('[data-zdel]').forEach(b => b.onclick = e => { e.stopPropagation(); const i = +b.dataset.zdel; if (!window.confirm(`Remove ${ZB()[i].label || 'this box'}?`)) return; S.hist.push(snap()); ZB().splice(i, 1); changed(); });
   const PL = () => S.content.players.items = S.content.players.items || [];
   const changed = () => { S.dirty = true; render(); };
   const pick = (accept, cb) => { const f = document.createElement('input'); f.type = 'file'; f.accept = accept; f.onchange = async () => { const file = f.files[0]; if (!file) return; const url = await uploadPublic(file); if (url) cb(url); }; f.click(); };
@@ -347,7 +352,7 @@ function tick() {
 
 /* ---------- main site ---------- */
 function mainSite() {
-  const C = S.content; const R = { hero, about, format, prize, players, schedule, watch, gallery, sponsors, faq, members_teaser, contact };
+  const C = S.content; const R = { hero, format, prize, players, schedule, watch, gallery, sponsors, faq, members_teaser, contact };
   return header() + C.order.filter(k => C[k]?.on && R[k]).map(k => R[k](C[k], k)).join('') + footer();
 }
 const ED = () => !!S.editing && isAdmin();
@@ -371,13 +376,9 @@ function about(x, k) {
 }
 function format(x, k) { return sec(k, 'alt', `${head(x, false, k)}<div class="cards">${(x.items || []).map((i, n) => `<div class="card"><div class="ic">${E([k, 'items', n, 'icon'], i.icon)}</div><h3>${E([k, 'items', n, 'title'], i.title)}</h3><p class="pre">${E([k, 'items', n, 'text'], i.text)}</p></div>`).join('')}</div>`); }
 function prize(x, k) {
-  const p = S.prize || { current_amount: 0, target_amount: 1, currency: 'SGD', season: '' }; const w = Math.min(100, Math.round(p.current_amount / (p.target_amount || 1) * 100));
-  const items = x.show_items ? S.prizeItems : []; const medal = ['🥇', '🥈', '🥉'];
+  const bx = x.boxes || [];
   return sec(k, 'dark prize', `${head(x, true, k)}${x.text || ED() ? `<p class="lead" style="margin:14px auto 0">${E([k, 'text'], x.text)}</p>` : ''}
-  <div class="pz-total"><span class="pz-l">${p.season ? esc(p.season) + ' · ' : ''}Total prize pool</span><div class="prize-amt">${esc(money(p.current_amount, p.currency))}</div>
-   <div class="bar"><i data-w="${w}"></i></div><div class="pz-t"><span>${w}% funded</span><span>Target ${esc(money(p.target_amount, p.currency))}</span></div></div>
-  ${items.length ? `<div class="pz-grid n${Math.min(items.length, 4)}">${items.map((i, n) => `<div class="pz-card ${n === 0 ? 'first' : ''}"><span class="pz-m">${medal[n] || '🏅'}</span><span class="pz-name">${esc(i.label)}</span><b>${esc(money(i.amount, p.currency))}</b></div>`).join('')}</div>` : ''}
-  ${ED() ? `<p class="center" style="margin-top:22px"><button type="button" class="btn gold sm" data-gotab="prize">💰 Change the amounts and prizes</button></p>` : ''}`);
+  <div class="pz-row" style="--n:${Math.max(1, bx.length + (ED() && bx.length < 8 ? 1 : 0))}">${bx.map((b, i) => `<div class="pz-box ${i === 0 ? 'first' : ''}">${ED() ? `<button type="button" class="pz-del" data-zdel="${i}" aria-label="Remove this box">✕</button>` : ''}<span class="pz-name">${E([k, 'boxes', i, 'label'], b.label)}</span><b>${E([k, 'boxes', i, 'amount'], b.amount)}</b>${b.note || ED() ? `<small>${E([k, 'boxes', i, 'note'], b.note)}</small>` : ''}</div>`).join('')}${ED() && bx.length < 8 ? `<button type="button" class="pz-box pz-add" data-zadd>＋<br>Add a box</button>` : ''}</div>`);
 }
 function playerMedia(p) {
   if (p.photo) return `<img src="${esc(safeUrl(p.photo))}" alt="${esc(p.name)}" loading="lazy">`;
@@ -405,7 +406,7 @@ function schedule(x, k) {
       <div class="c-body"><h3>${E([k, 'items', i, 'title'], c.title)}</h3>${c.text || ed ? `<p class="pre">${E([k, 'items', i, 'text'], c.text)}</p>` : ''}</div>
       ${ed ? `<div class="ptools"><button type="button" data-cm="image" data-i="${i}">🖼 ${vid ? 'Cover image' : 'Photo'}</button>${vid ? `<button type="button" data-cm="video" data-i="${i}">🎬 Video link</button>` : ''}${c.image ? `<button type="button" data-cm="clear" data-i="${i}">✖ Remove image</button>` : ''}
         <span class="prow"><button type="button" data-cmv="-1" data-i="${i}" ${i ? '' : 'disabled'} aria-label="Move earlier">←</button><button type="button" data-cmv="1" data-i="${i}" ${i < it.length - 1 ? '' : 'disabled'} aria-label="Move later">→</button><button type="button" class="del" data-cdel="${i}">🗑 Delete</button></span></div>` : ''}</${tag}>`; };
-  const adds = ed ? `<div class="c-adds"><button type="button" class="btn gold" data-cadd="video">＋ Add a video</button><button type="button" class="btn" data-cadd="post">＋ Add a text post</button></div>` : '';
+  const adds = ed ? `<div class="c-adds"><button type="button" class="btn gold" data-cadd="video">＋ Add an episode</button><button type="button" class="btn" data-cadd="post">＋ Add a text post</button></div>` : '';
   return sec(k, 'alt', `${head(x, false, k)}${adds}${it.length ? `<div class="cgrid">${it.map(card).join('')}</div>` : `<div class="empty">${E([k, 'empty'], x.empty)}</div>`}`);
 }
 function watch(x, k) {
@@ -573,7 +574,7 @@ async function loadPosts() {
 /* ---------- admin ---------- */
 const T = (key, label, hint) => ({ key, type: 'text', label, hint }), TA = (key, label, hint) => ({ key, type: 'textarea', label, hint }),
   IMG = (key, label) => ({ key, type: 'image', label }), TOG = (key, label) => ({ key, type: 'toggle', label }), COL = (key, label) => ({ key, type: 'color', label }),
-  LNK = (key, label) => ({ key, type: 'text', label, hint: 'A section name (players, about, prize, schedule, watch, faq, contact), members, or a full https:// link' }),
+  LNK = (key, label) => ({ key, type: 'text', label, hint: 'A section name (players, prize, schedule, watch, faq, contact), members, or a full https:// link' }),
   LIST = (key, label, fields, title) => ({ key, type: 'list', label, fields, title });
 const SHOW = TOG('on', 'Show this section'), NAV = T('nav', 'Menu label', 'Leave empty to hide it from the top menu'), EB = T('eyebrow', 'Small heading'), TI = T('title', 'Title');
 const SCHEMA = {
@@ -582,13 +583,12 @@ const SCHEMA = {
   announcement: { label: 'Announcement bar', fields: [TOG('on', 'Show the announcement bar'), T('text', 'Message'), T('link_label', 'Link text'), LNK('link', 'Link goes to')] },
   layout: { label: 'Section order', special: 'layout' },
   hero: { label: 'Top banner', fields: [SHOW, EB, TA('title', 'Big title'), TA('subtitle', 'Subtitle'), IMG('image', 'Big photo'), T('video', 'Video link (optional; YouTube, Vimeo or .mp4, plays from button 1)'), T('button', 'Button 1 text'), LNK('button_link', 'Button 1 goes to'), T('button2', 'Button 2 text'), LNK('button2_link', 'Button 2 goes to'), TOG('ticker_on', 'Show the moving ticker tape'), { key: 'ticker_speed', type: 'select', label: 'Ticker speed', options: ['Slow', 'Normal', 'Fast'] }, LIST('ticker', 'Ticker tape words', [T('text', 'Word or phrase')], 'text')] },
-  about: { label: 'About', fields: [SHOW, NAV, EB, TI, LIST('badges', 'Highlight badges', [T('icon', 'Emoji'), T('text', 'Text')], 'text'), TA('body', 'Text'), IMG('image', 'Photo')] },
   format: { label: 'Format', fields: [SHOW, NAV, EB, TI, LIST('items', 'Cards', [T('icon', 'Emoji'), T('title', 'Title'), TA('text', 'Text')], 'title')] },
-  prize: { label: 'Prize section', fields: [SHOW, NAV, EB, TI, TA('text', 'Text'), TOG('show_items', 'Show the prize breakdown')], note: 'Amounts are edited under Prize pool.' },
+  prize: { label: 'Prize section', fields: [SHOW, NAV, EB, TI, TA('text', 'Text'), LIST('boxes', 'Prize boxes (shown in one row)', [T('label', 'Name, e.g. 1st place'), T('amount', 'Prize, e.g. SGD 5,000'), T('note', 'Small note (optional)')], 'label')] },
   players: { label: 'Players', fields: [SHOW, NAV, EB, TI, TA('intro', 'Intro'), T('empty', 'Text when no players yet'),
     LIST('items', 'Players', [T('name', 'Name'), T('tagline', 'Tagline'), IMG('photo', 'Photo'), { key: 'video', type: 'video', label: 'Video (upload, or paste a YouTube, Instagram, TikTok or Vimeo link)' }, T('country', 'Country'), T('instagram', 'Instagram handle'), TA('bio', 'Bio')], 'name')] },
-  schedule: { label: 'Content (videos and posts)', fields: [SHOW, NAV, EB, TI, T('empty', 'Text when empty'), LIST('items', 'Posts', [{ key: 'kind', type: 'select', label: 'Type', options: ['video', 'post'] }, T('title', 'Title'), TA('text', 'Text'), IMG('image', 'Cover image or photo'), { key: 'video', type: 'video', label: 'Video link (for video posts)' }], 'title')] },
-  watch: { label: 'Videos', fields: [SHOW, NAV, EB, TI, TA('intro', 'Intro'), T('empty', 'Text when empty'), LIST('items', 'Videos (the first one is shown big)', [T('title', 'Title'), T('category', 'Category (e.g. Matches, Behind the scenes)'), T('url', 'YouTube, Vimeo or .mp4 link'), IMG('thumbnail', 'Thumbnail (optional, YouTube is automatic)'), TA('description', 'Description')], 'title')] },
+  schedule: { label: 'Content (episodes and posts)', fields: [SHOW, NAV, EB, TI, T('empty', 'Text when empty'), LIST('items', 'Posts', [{ key: 'kind', type: 'select', label: 'Type', options: ['video', 'post'] }, T('title', 'Title'), TA('text', 'Text'), IMG('image', 'Cover image or photo'), { key: 'video', type: 'video', label: 'Video link (for video posts)' }], 'title')] },
+  watch: { label: 'Episodes', fields: [SHOW, NAV, EB, TI, TA('intro', 'Intro'), T('empty', 'Text when empty'), LIST('items', 'Episodes (the first one is shown big)', [T('title', 'Title'), T('category', 'Category (e.g. Matches, Behind the scenes)'), T('url', 'YouTube, Vimeo or .mp4 link'), IMG('thumbnail', 'Thumbnail (optional, YouTube is automatic)'), TA('description', 'Description')], 'title')] },
   gallery: { label: 'Gallery', fields: [SHOW, NAV, EB, TI, LIST('items', 'Photos', [IMG('image', 'Photo'), T('caption', 'Caption')], 'caption')] },
   sponsors: { label: 'Partners', fields: [SHOW, NAV, EB, TI, LIST('items', 'Partners', [T('name', 'Name'), IMG('logo', 'Logo'), T('url', 'Website')], 'name')] },
   faq: { label: 'FAQ', fields: [SHOW, NAV, EB, TI, LIST('items', 'Questions', [T('q', 'Question'), TA('a', 'Answer')], 'q')] },
@@ -602,7 +602,7 @@ const SCHEMA = {
   account: { label: 'Sign-in page text', fields: [TI, TA('intro', 'Intro')] },
   landing: { label: 'Landing page extras', fields: [EB, T('countdown_label', 'Countdown label'), T('form_title', 'Form title'), TA('success', 'Message after signing up'), TA('duplicate', 'Message if already registered'), T('members_cta', 'Members button text (leave empty to hide)'), T('members_cta_text', 'Text above the members button'), T('members_link', 'Members link text')], note: 'Headline, pitch and form wording are under Registration.' }
 };
-const SEC_NAMES = { hero: 'Top banner', about: 'About', format: 'Format', prize: 'Prize pool', players: 'Players', schedule: 'Content', watch: 'Videos', gallery: 'Gallery', sponsors: 'Partners', faq: 'FAQ', members_teaser: 'Members promo', contact: 'Contact' };
+const SEC_NAMES = { hero: 'Top banner', format: 'Format', prize: 'Prize pool', players: 'Players', schedule: 'Content', watch: 'Episodes', gallery: 'Gallery', sponsors: 'Partners', faq: 'FAQ', members_teaser: 'Members promo', contact: 'Contact' };
 const TABS = [['content', 'Website content'], ['registration', 'Registration & reveal'], ['signups', 'Sign-ups'], ['members', 'Members'], ['posts', 'Members content'], ['polls', 'Fan vote & polls'], ['lounge', 'After Dark page'], ['prize', 'Prize pool'], ['activity', 'Activity log']];
 
 function adminPage() {

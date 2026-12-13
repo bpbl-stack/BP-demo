@@ -454,3 +454,14 @@ button.citem:hover{transform:translateY(-4px);box-shadow:0 18px 40px rgba(92,1,2
 .citem.edit .c-body p{display:block;-webkit-line-clamp:unset}
 .citem .ptools{position:relative}
 .cgrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),360px));justify-content:center}.c-media,.vid-p .c-media{aspect-ratio:16/10}
+/* prize: one row of boxes */
+.pz-row{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:14px;max-width:1120px;margin:36px auto 0}
+.pz-box{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:150px;padding:22px 12px;border-radius:20px;border:1px solid rgba(250,243,230,.16);background:rgba(255,255,255,.04);text-align:center}
+.pz-box.first{background:var(--a);border-color:var(--a);color:var(--p2)}
+.pz-box .pz-name{font-size:12px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;opacity:.85}
+.pz-box b{font-family:var(--h);font-weight:400;font-size:clamp(22px,2.4vw,34px);line-height:1.05;color:var(--a)}
+.pz-box.first b{color:var(--p2)}
+.pz-box small{font-size:12px;opacity:.7}
+.pz-add{cursor:pointer;color:inherit;font:inherit;font-weight:700;border-style:dashed;opacity:.8}
+.pz-del{position:absolute;top:6px;right:6px;width:26px;height:26px;border-radius:50%;border:0;background:#c0392b;color:#fff;cursor:pointer;font-size:12px}
+@media(max-width:820px){.pz-row{grid-template-columns:repeat(var(--n),minmax(118px,1fr));overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px;margin-left:-4px;margin-right:-4px}.pz-box{scroll-snap-align:start;min-height:120px}}
