@@ -555,7 +555,7 @@ function votePage() {
 const LOUNGE = { title: 'After Dark', eyebrow: 'Members only · 21+', intro: 'The cheeky side of the club. Vote on the looks, spin for a dare, and keep it between us.',
   warning: 'Heads up: this page is a little cheeky. It’s for members aged 21 and over.', wheel_title: 'Spin the dare', wheel_button: 'Spin',
   dares: ['Post your best courtside pose', 'Wear your boldest swimwear to the next game', 'Blow a kiss to the camera on your next point', 'Tell us your celebrity crush', 'Rate your own serve out of 10, honestly', 'Send a cheeky selfie to the group chat', 'Do a victory dance after your next rally', 'Pick a player you’d want as your doubles partner tonight'],
-  polls_title: 'Hot or not', polls_empty: 'New cheeky polls drop soon.' };
+  polls_title: 'Hot or not', polls_empty: 'New cheeky polls drop soon.', gallery_title: 'Exclusive drops', gallery: [] };
 function loungePage() {
   if (!S.session || !isMember()) return membersPage(false);
   if (!localStorage.getItem('bp_21')) { const L = S.lounge || LOUNGE; return `<div class="page"><div class="wrap">${memberTabs('lounge')}<div class="lock gate"><div class="ic">🌶️</div><h2 style="color:var(--p)">${esc(L.title)}</h2><p class="lead" style="margin:12px auto 24px">${esc(L.warning)}</p><button class="btn gold" id="ok21">I’m 21+, let me in</button> <a class="btn ghost" style="color:var(--p)" href="#members">Back to the feed</a></div></div></div>`; }
@@ -567,6 +567,7 @@ async function loadLounge() {
   const n = Math.max(dares.length, 1), seg = 360 / n, cols = ['#5c011d', '#e8b04a', '#8a0b33', '#f6d27a'];
   const grad = dares.map((_, i) => `${n % 2 && i === n - 1 ? cols[2] : cols[i % 2]} ${i * seg}deg ${(i + 1) * seg}deg`).join(',');
   box.innerHTML = `<div class="lock"><span class="eyebrow">${esc(L.eyebrow)}</span><h2 class="big light">${esc(L.title)}</h2><p class="lead" style="margin:12px auto 0">${esc(L.intro)}</p></div>
+   <section class="lg-sec"><div id="lgal"></div></section>
    ${dares.length ? `<section class="wheel-box"><h3>${esc(L.wheel_title)}</h3><div class="wheel-wrap"><div class="wheel-ptr"></div><div class="wheel" id="wheel" style="background:conic-gradient(${grad})">${dares.map((_, i) => `<span style="transform:rotate(${i * seg + seg / 2}deg)"><b>${i + 1}</b></span>`).join('')}</div></div>
    <button class="btn gold" id="spin">${esc(L.wheel_button)}</button><div class="dare" id="dare" hidden></div></section>` : ''}
    <section><h3 class="sub-h">${esc(L.polls_title)}</h3><div class="polls" id="spicy"><p class="center muted">Loading…</p></div></section>`;
@@ -574,7 +575,48 @@ async function loadLounge() {
   if (sp) sp.onclick = () => { if (busy) return; busy = true; const i = Math.floor(Math.random() * n); rot += 360 * 5 + (360 - (i * seg + seg / 2)) - (rot % 360);
     $('#wheel').style.transform = `rotate(${rot}deg)`; $('#dare').hidden = true;
     setTimeout(() => { const d = $('#dare'); d.innerHTML = `<small>Dare #${i + 1}</small>${esc(dares[i])}`; d.hidden = false; busy = false; }, 4100); };
-  loadPolls('spicy', $('#spicy'));
+  loadPolls('spicy', $('#spicy')); S.lgEdit = false; drawGallery();
+}
+async function drawGallery() {
+  const box = $('#lgal'); if (!box) return; const L = S.lounge || LOUNGE; const ed = S.lgEdit && isAdmin();
+  const items = ed ? S.lgDraft : (L.gallery || []);
+  const paths = [...new Set(items.flatMap(i => [i.path, i.cover]).filter(x => x && !/^https?:/.test(x)))]; const urls = S.lgUrls = S.lgUrls || {};
+  const need = paths.filter(x => !urls[x]); if (need.length) { const { data } = await sb.storage.from('members-media').createSignedUrls(need, 3600); (data || []).forEach(x => { if (x.signedUrl) urls[x.path] = x.signedUrl; }); }
+  const src = x => !x ? '' : /^https?:/.test(x) ? safeUrl(x) : urls[x] || '';
+  const card = (it, i) => { let media;
+    if (it.kind === 'photo') media = `<img src="${esc(src(it.path))}" alt="" loading="lazy">`;
+    else if (it.path) media = `<video src="${esc(src(it.path))}" ${it.cover ? `poster="${esc(src(it.cover))}"` : ''} controls playsinline preload="metadata" controlslist="nodownload"></video>`;
+    else { const th = src(it.cover) || (ytId(it.url) ? `https://i.ytimg.com/vi/${ytId(it.url)}/hqdefault.jpg` : ''); media = `${th ? `<img src="${esc(th)}" alt="" loading="lazy">` : '<div class="lg-ph">🎬</div>'}<span class="c-play">▶</span>`; }
+    const tools = ed ? `<div class="lg-tools"><button type="button" data-lgmv="-1" data-i="${i}" ${i ? '' : 'disabled'} aria-label="Move earlier">←</button><button type="button" data-lgmv="1" data-i="${i}" ${i < items.length - 1 ? '' : 'disabled'} aria-label="Move later">→</button>${it.kind === 'video' ? `<button type="button" data-lgcov="${i}">🖼 Cover</button>` : ''}<button type="button" class="del" data-lgdel="${i}" aria-label="Delete">✕</button></div>` : '';
+    const cap = ed ? `<p class="lg-cap ed-cap" contenteditable="true" data-lgcap="${i}" data-ph="Click to write a caption">${esc(it.caption || '')}</p>` : it.caption ? `<p class="lg-cap">${esc(it.caption)}</p>` : '';
+    return `<figure class="lg-item ${it.kind}" ${!ed && (it.kind === 'photo' || !it.path) ? `data-lgopen="${i}"` : ''}>${tools}<div class="lg-m">${media}</div>${cap}</figure>`; };
+  const bar = isAdmin() ? (ed ? `<div class="lg-bar"><span>✏️ Editing the gallery. Captions: just click and type.</span><button type="button" class="btn gold sm" data-lgadd="photo">＋ Add photos</button><button type="button" class="btn gold sm" data-lgadd="video">＋ Add a video</button><button type="button" class="btn sm" id="lg-save">💾 Save</button><button type="button" class="btn ghost sm" id="lg-cancel">Cancel</button></div>`
+    : `<div class="lg-bar"><button type="button" class="btn gold sm" id="lg-edit">✏️ Edit photos & videos</button></div>`) : '';
+  box.innerHTML = `${bar}${items.length || ed ? `<h3 class="sub-h">${esc(L.gallery_title || 'Exclusive drops')}</h3>` : ''}${items.length ? `<div class="lg-grid">${items.map(card).join('')}</div>` : ed ? '<div class="empty light">Nothing here yet. Use the gold buttons above to add photos or a video.</div>' : ''}`;
+  $$('[data-lgopen]', box).forEach(f => f.onclick = () => { const it = items[+f.dataset.lgopen]; modal(it.kind === 'photo' ? `<img src="${esc(src(it.path))}" alt="" style="width:100%;border-radius:14px">${it.caption ? `<p style="margin-top:10px">${esc(it.caption)}</p>` : ''}` : `${embedHtml(it.url)}${it.caption ? `<p style="margin-top:10px">${esc(it.caption)}</p>` : ''}`); });
+  const eb = $('#lg-edit'); if (eb) eb.onclick = () => { S.lgDraft = clone(L.gallery || []); S.lgEdit = true; drawGallery(); };
+  if (!ed) return;
+  const D = S.lgDraft; const keepCaps = () => $$('[data-lgcap]', box).forEach(c => { D[+c.dataset.lgcap].caption = c.textContent.trim().slice(0, 500); });
+  const pickFiles = (accept, multi, cb) => { const f = document.createElement('input'); f.type = 'file'; f.accept = accept; f.multiple = multi; f.onchange = () => cb([...f.files]); f.click(); };
+  $$('[data-lgcap]', box).forEach(c => { c.addEventListener('paste', e => { e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain')); }); });
+  $$('[data-lgadd]', box).forEach(b => b.onclick = () => { keepCaps();
+    if (b.dataset.lgadd === 'photo') return pickFiles('image/*', true, async files => { for (const file of files.slice(0, 20)) { const path = await uploadPublic(file, 'members-media'); if (path) D.push({ kind: 'photo', path, caption: '' }); } drawGallery(); });
+    modal(`<h3 class="h" style="font-size:28px;color:var(--p);margin-bottom:12px">Add a video</h3><p class="muted">Upload a video file (up to 50 MB), or paste a link from YouTube, Vimeo, Instagram or TikTok.</p>
+      <button type="button" class="btn gold" id="lgv-up" style="width:100%;margin:10px 0">📁 Upload a video file</button>
+      <div class="fld"><label>…or paste a link</label><input id="lgv-url" placeholder="https://"></div><button type="button" class="btn" id="lgv-ok">Add the link</button> <button type="button" class="btn ghost" data-close>Cancel</button>
+      <p class="muted" style="font-size:12px;margin-top:10px">Uploaded files stay private to members. Links play from the other site, so anyone with the link could see them there.</p>`);
+    $('#lgv-up').onclick = () => pickFiles('video/*', false, async ([file]) => { if (!file) return; const path = await uploadPublic(file, 'members-media'); if (path) { D.push({ kind: 'video', path, caption: '' }); closeModal(); drawGallery(); } });
+    $('#lgv-ok').onclick = () => { const u = safeUrl($('#lgv-url').value.trim()); if (!u || !/^https:/.test(u)) return toast('Please paste a full https:// link.', true); D.push({ kind: 'video', url: u, caption: '' }); closeModal(); drawGallery(); }; });
+  $$('[data-lgcov]', box).forEach(b => b.onclick = () => { keepCaps(); pickFiles('image/*', false, async ([file]) => { if (!file) return; const path = await uploadPublic(file, 'members-media'); if (path) { D[+b.dataset.lgcov].cover = path; drawGallery(); } }); });
+  $$('[data-lgmv]', box).forEach(b => b.onclick = () => { keepCaps(); const i = +b.dataset.i, j = i + +b.dataset.lgmv; [D[i], D[j]] = [D[j], D[i]]; drawGallery(); });
+  $$('[data-lgdel]', box).forEach(b => b.onclick = () => { keepCaps(); if (!window.confirm('Remove this from the page?')) return; D.splice(+b.dataset.lgdel, 1); drawGallery(); });
+  $('#lg-cancel').onclick = () => { S.lgEdit = false; drawGallery(); };
+  $('#lg-save').onclick = async () => { keepCaps(); const { data: cur } = await sb.from('members_content').select('data').eq('id', 'lounge').maybeSingle();
+    const old = (cur?.data?.gallery || []).flatMap(i => [i.path, i.cover]).filter(x => x && !/^https?:/.test(x));
+    const d = { ...(cur?.data || {}), gallery: D }; const { error } = await sb.from('members_content').upsert({ id: 'lounge', data: d });
+    if (error) return toast('Could not save: ' + error.message, true);
+    const keep = new Set(D.flatMap(i => [i.path, i.cover])); const gone = old.filter(x => !keep.has(x)); if (gone.length) await sb.storage.from('members-media').remove(gone);
+    S.lounge = { ...LOUNGE, ...d }; S.lgEdit = false; toast('✅ Saved! Members can see it now.'); drawGallery(); };
 }
 async function loadPolls(kind, box) {
   if (!box) return; const { data, error } = await sb.from('polls').select('*').eq('kind', kind).order('sort').order('created_at', { ascending: false });
@@ -884,12 +926,13 @@ async function tabLounge(m) {
   m.innerHTML = '<h2>After Dark page</h2><p class="muted">Loading…</p>';
   const { data, error } = await sb.from('members_content').select('data').eq('id', 'lounge').maybeSingle();
   if (error) { m.innerHTML += `<div class="msg err">${esc(error.message)}</div>`; return; }
-  const L = { ...LOUNGE, ...(data?.data || {}) }; const F = [['title', 'Page name (also the members menu label)'], ['eyebrow', 'Small heading'], ['intro', 'Intro', 1], ['warning', '21+ warning shown before entering', 1], ['wheel_title', 'Dare wheel title'], ['wheel_button', 'Spin button text'], ['polls_title', 'Polls heading'], ['polls_empty', 'Text when there are no polls']];
-  m.innerHTML = `<h2>After Dark page</h2><p class="muted">The cheeky, members-only page. Only approved members can see it, after confirming they’re 21+. Add its polls in the “Fan vote & polls” tab and pick “After Dark”.</p><div class="panel">
+  const L = { ...LOUNGE, ...(data?.data || {}) }; const F = [['title', 'Page name (also the members menu label)'], ['eyebrow', 'Small heading'], ['intro', 'Intro', 1], ['warning', '21+ warning shown before entering', 1], ['wheel_title', 'Dare wheel title'], ['wheel_button', 'Spin button text'], ['polls_title', 'Polls heading'], ['polls_empty', 'Text when there are no polls'], ['gallery_title', 'Photos & videos heading']];
+  m.innerHTML = `<h2>After Dark page</h2><p class="muted">The cheeky, members-only page. Only approved members can see it, after confirming they’re 21+. Add its polls in the “Fan vote & polls” tab and pick “After Dark”. To add photos and videos, open the page and press “✏️ Edit photos & videos”.</p><div class="panel">
    ${F.map(([k, l, ta]) => `<div class="fld"><label>${esc(l)}</label>${ta ? `<textarea rows="2" data-lk="${k}">${esc(L[k])}</textarea>` : `<input data-lk="${k}" value="${esc(L[k])}">`}</div>`).join('')}
    <div class="fld"><label>Dares on the wheel (one per line, 2 to 16 work best)</label><textarea rows="9" id="ldares">${esc((L.dares || []).join('\n'))}</textarea></div>
    <button class="btn sm" id="lsave">Save changes</button> <a class="btn sm ghost" style="color:var(--p)" href="#lounge">View page</a></div>`;
   $('#lsave').onclick = async () => { const d = {}; $$('[data-lk]').forEach(x => d[x.dataset.lk] = x.value); d.dares = $('#ldares').value.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 24);
+    const { data: cur } = await sb.from('members_content').select('data').eq('id', 'lounge').maybeSingle(); d.gallery = cur?.data?.gallery || [];
     const { error } = await sb.from('members_content').upsert({ id: 'lounge', data: d }); if (error) return toast('Could not save: ' + error.message, true); S.lounge = { ...LOUNGE, ...d }; toast('Saved'); };
 }
 
