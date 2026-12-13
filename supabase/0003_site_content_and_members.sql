@@ -147,3 +147,21 @@ update public.profiles p set role = 'admin'
 -- And nobody else is.
 update public.profiles set role = 'user'
  where role = 'admin' and lower(email) <> public.owner_email();
+
+-- 7) Table privileges. Newer Supabase projects don't grant these automatically.
+--    Row Level Security policies above still decide which ROWS each person can touch.
+grant usage on schema public to anon, authenticated;
+grant select on public.registration_settings, public.prize_pool, public.prize_items, public.site_content to anon, authenticated;
+grant update on public.registration_settings, public.prize_pool to authenticated;
+grant insert, update, delete on public.prize_items, public.site_content to authenticated;
+grant select on public.profiles to authenticated;
+grant update (display_name) on public.profiles to authenticated;
+grant select, delete on public.interest to authenticated;
+grant update (status, notes, contacted_at) on public.interest to authenticated;
+grant select, insert, update, delete on public.members_posts to authenticated;
+grant select on public.audit_log to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+grant execute on function public.submit_interest(text, text, text, date, text, text, text, text, boolean) to anon, authenticated;
+grant execute on function public.admin_set_role(uuid, public.app_role) to authenticated;
+grant execute on function public.is_admin(), public.is_subscriber(), public.registration_open() to anon, authenticated;
+notify pgrst, 'reload schema';
