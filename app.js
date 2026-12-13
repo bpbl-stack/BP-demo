@@ -142,7 +142,23 @@ function route() { const h = location.hash.replace(/^#\/?/, '').split('?')[0]; r
 function go(r) { if (location.hash === '#' + r) render(); else location.hash = r; }
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
 
-function render() {
+function render() { renderInner(); try { afterRender(); } catch (e) { /* analytics never breaks the page */ } }
+/* privacy-friendly analytics: random id in localStorage, no cookies, owner not counted */
+function vid() { let v = localStorage.getItem('bp_vid'); if (!v) { v = (Date.now().toString(36) + Math.random().toString(36).slice(2, 12)).toLowerCase(); localStorage.setItem('bp_vid', v); } return v; }
+function entryRef() { let r = sessionStorage.getItem('bp_ref'); if (r === null) { let h = ''; try { h = document.referrer ? new URL(document.referrer).hostname.replace(/^www\./, '') : ''; } catch (e) {} if (h === location.hostname.replace(/^www\./, '')) h = ''; r = h; sessionStorage.setItem('bp_ref', r); } return r; }
+function track(event, label) {
+  if (!CONFIGURED || isAdmin() || /^(localhost|127\.)/.test(location.hostname)) return;
+  const w = window.innerWidth, device = w < 700 ? 'phone' : w < 1100 && matchMedia('(pointer:coarse)').matches ? 'tablet' : 'desktop';
+  sb.rpc('track_event', { p_visitor: vid(), p_event: event, p_path: route().slice(0, 60), p_label: label ? String(label).slice(0, 120) : null, p_ref: entryRef() || null, p_device: device }).then(() => {}, () => {});
+}
+function afterRender() {
+  if (!S.loaded) return; const r = route(); const key = r + '|' + (r === 'home' && regOpen() && S.view !== 'main' ? 'landing' : '');
+  if (S.lastView !== key) { S.lastView = key; track('view'); S.seenSec = new Set(); }
+  if (S.secObs) S.secObs.disconnect();
+  if (r === 'home' && 'IntersectionObserver' in window) { S.secObs = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; const k = e.target.id.replace(/^s-/, ''); if (S.seenSec.has(k)) return; S.seenSec.add(k); track('section', SEC_NAMES[k] || k); }), { threshold: 0.35 });
+    $$('section[id^="s-"]').forEach(x => S.secObs.observe(x)); }
+}
+function renderInner() {
   applyTheme(); const r = route(); const app = $('#app'); let html;
   document.body.classList.toggle('editing', ED() && (r === 'home' || r === 'landing'));
   if (S.editing && !(r === 'home' || r === 'landing')) S.editing = false;
@@ -472,11 +488,11 @@ function bindMainInteractions() {
   $$('[data-cat]').forEach(b => b.onclick = () => { $$('[data-cat]').forEach(x => x.classList.toggle('on', x === b)); $$('.vwrap .vid').forEach(v => v.hidden = !!b.dataset.cat && v.dataset.c !== b.dataset.cat); });
   $$('[data-car]').forEach(b => b.onclick = () => { const c = $('#car'); c.scrollBy({ left: +b.dataset.car * ((c.querySelector('.ev')?.offsetWidth || 380) + 20), behavior: 'smooth' }); });
   $$('[data-herovid]').forEach(b => b.onclick = e => { e.preventDefault(); modal(embedHtml(C.hero.video)); });
-  $$('[data-player]').forEach(b => b.onclick = () => { const p = C.players.items[+b.dataset.player]; const ig = (p.instagram || '').replace(/^@/, '');
+  $$('[data-player]').forEach(b => b.onclick = () => { const p = C.players.items[+b.dataset.player]; if (p.video) track('play', 'Player: ' + (p.name || '')); const ig = (p.instagram || '').replace(/^@/, '');
     modal(`<div class="grid2" style="gap:24px;align-items:start">${p.video ? `<div>${embedHtml(p.video)}</div>` : p.photo ? `<img class="img-r" style="aspect-ratio:3/4" src="${esc(safeUrl(p.photo))}" alt="">` : ''}<div><span class="eyebrow">${esc(p.tagline || '')}</span><h2 style="color:var(--p)">${esc(p.name)}</h2>
     ${p.country ? `<p class="muted">${esc(p.country)}</p>` : ''}<p class="pre">${esc(p.bio || '')}</p>${ig ? `<a class="btn" href="https://instagram.com/${esc(ig)}" target="_blank" rel="noopener">@${esc(ig)} on Instagram</a>` : ''}</div></div>`); });
-  $$('[data-vid]').forEach(b => b.onclick = () => { const v = C.watch.items[+b.dataset.vid]; modal(`<h3 class="h" style="font-size:26px;color:var(--p);margin-bottom:12px">${esc(v.title)}</h3>${embedHtml(v.url)}${v.description ? `<p class="pre">${esc(v.description)}</p>` : ''}`); });
-  $$('[data-citem]').forEach(b => b.onclick = () => { const c = C.schedule.items[+b.dataset.citem]; const im = cImg(c);
+  $$('[data-vid]').forEach(b => b.onclick = () => { const v = C.watch.items[+b.dataset.vid]; track('play', 'Episode: ' + (v.title || 'untitled')); modal(`<h3 class="h" style="font-size:26px;color:var(--p);margin-bottom:12px">${esc(v.title)}</h3>${embedHtml(v.url)}${v.description ? `<p class="pre">${esc(v.description)}</p>` : ''}`); });
+  $$('[data-citem]').forEach(b => b.onclick = () => { const c = C.schedule.items[+b.dataset.citem]; const im = cImg(c); if (c.kind === 'video') track('play', 'Content: ' + (c.title || 'untitled'));
     modal(`${c.kind === 'video' && c.video ? embedHtml(c.video) : im ? `<img src="${esc(im)}" style="border-radius:14px;width:100%;max-height:60vh;object-fit:cover" alt="">` : ''}<h3 class="h" style="font-size:30px;color:var(--p);margin:18px 0 8px">${esc(c.title)}</h3>${c.text ? `<p class="pre" style="font-size:16px;line-height:1.7">${esc(c.text)}</p>` : ''}`); });
   $$('[data-gal]').forEach(b => b.onclick = () => { const g = C.gallery.items[+b.dataset.gal]; modal(`<img src="${esc(safeUrl(g.image))}" style="border-radius:12px;margin:0 auto" alt="">${g.caption ? `<p class="center">${esc(g.caption)}</p>` : ''}`); });
 }
@@ -593,7 +609,7 @@ async function drawGallery() {
   const bar = isAdmin() ? (ed ? `<div class="lg-bar"><span>✏️ Editing the gallery. Captions: just click and type.</span><button type="button" class="btn gold sm" data-lgadd="photo">＋ Add photos</button><button type="button" class="btn gold sm" data-lgadd="video">＋ Add a video</button><button type="button" class="btn sm" id="lg-save">💾 Save</button><button type="button" class="btn ghost sm" id="lg-cancel">Cancel</button></div>`
     : `<div class="lg-bar"><button type="button" class="btn gold sm" id="lg-edit">✏️ Edit photos & videos</button></div>`) : '';
   box.innerHTML = `${bar}${items.length || ed ? `<h3 class="sub-h">${esc(L.gallery_title || 'Exclusive drops')}</h3>` : ''}${items.length ? `<div class="lg-grid">${items.map(card).join('')}</div>` : ed ? '<div class="empty light">Nothing here yet. Use the gold buttons above to add photos or a video.</div>' : ''}`;
-  $$('[data-lgopen]', box).forEach(f => f.onclick = () => { const it = items[+f.dataset.lgopen]; modal(it.kind === 'photo' ? `<img src="${esc(src(it.path))}" alt="" style="width:100%;border-radius:14px">${it.caption ? `<p style="margin-top:10px">${esc(it.caption)}</p>` : ''}` : `${embedHtml(it.url)}${it.caption ? `<p style="margin-top:10px">${esc(it.caption)}</p>` : ''}`); });
+  $$('[data-lgopen]', box).forEach(f => f.onclick = () => { const it = items[+f.dataset.lgopen]; if (it.kind === 'video') track('play', 'After Dark: ' + (it.caption || 'video').slice(0, 60)); modal(it.kind === 'photo' ? `<img src="${esc(src(it.path))}" alt="" style="width:100%;border-radius:14px">${it.caption ? `<p style="margin-top:10px">${esc(it.caption)}</p>` : ''}` : `${embedHtml(it.url)}${it.caption ? `<p style="margin-top:10px">${esc(it.caption)}</p>` : ''}`); });
   const eb = $('#lg-edit'); if (eb) eb.onclick = () => { S.lgDraft = clone(L.gallery || []); S.lgEdit = true; drawGallery(); };
   if (!ed) return;
   const D = S.lgDraft; const keepCaps = () => $$('[data-lgcap]', box).forEach(c => { D[+c.dataset.lgcap].caption = c.textContent.trim().slice(0, 500); });
@@ -684,7 +700,7 @@ const SCHEMA = {
   landing: { label: 'Landing page extras', fields: [EB, T('countdown_label', 'Countdown label'), T('form_title', 'Form title'), TA('success', 'Message after signing up'), TA('duplicate', 'Message if already registered'), T('members_cta', 'Members button text (leave empty to hide)'), T('members_cta_text', 'Text above the members button'), T('members_link', 'Members link text')], note: 'Headline, pitch and form wording are under Registration.' }
 };
 const SEC_NAMES = { hero: 'Top banner', format: 'Format', prize: 'Prize pool', players: 'Players', schedule: 'Content', watch: 'Episodes', gallery: 'Gallery', sponsors: 'Partners', faq: 'FAQ', members_teaser: 'Members promo', contact: 'Contact' };
-const TABS = [['content', 'Website content'], ['registration', 'Registration & reveal'], ['signups', 'Sign-ups'], ['members', 'Members'], ['posts', 'Members content'], ['polls', 'Fan vote & polls'], ['lounge', 'After Dark page'], ['prize', 'Prize pool'], ['activity', 'Activity log']];
+const TABS = [['stats', '📊 Analytics'], ['content', 'Website content'], ['registration', 'Registration & reveal'], ['signups', 'Sign-ups'], ['members', 'Members'], ['posts', 'Members content'], ['polls', 'Fan vote & polls'], ['lounge', 'After Dark page'], ['prize', 'Prize pool'], ['activity', 'Activity log']];
 
 function adminPage() {
   if (!S.draft) S.draft = clone(S.content);
@@ -692,7 +708,33 @@ function adminPage() {
    <div class="grp">Help</div><button onclick="location.hash='check'">Self-test</button></aside><main id="adm-main"></main></div>`;
 }
 function bindAdmin() { $$('[data-tab]').forEach(b => b.onclick = () => { if (S.dirty && !window.confirm('You have unsaved changes. Leave without saving?')) return; S.dirty = false; S.draft = clone(S.content); S.adminTab = b.dataset.tab; render(); }); renderTab(); }
-function renderTab() { const m = $('#adm-main'); ({ content: tabContent, registration: tabReg, signups: tabSignups, members: tabMembers, posts: tabPosts, polls: tabPolls, lounge: tabLounge, prize: tabPrize, activity: tabActivity })[S.adminTab](m); }
+function renderTab() { const m = $('#adm-main'); ({ stats: tabStats, content: tabContent, registration: tabReg, signups: tabSignups, members: tabMembers, posts: tabPosts, polls: tabPolls, lounge: tabLounge, prize: tabPrize, activity: tabActivity })[S.adminTab](m); }
+
+/* analytics */
+const PAGE_NAMES = { home: 'Home page', members: 'Members area', join: 'Join page', account: 'Sign in page', vote: 'Fan vote', lounge: 'After Dark', privacy: 'Privacy page', reset: 'Password reset', check: 'Self-test' };
+async function tabStats(m) {
+  const days = S.statDays || 30;
+  m.innerHTML = `<h2>📊 Analytics</h2><p class="muted">How many people visit and what they do. Private: no cookies, and your own visits aren’t counted.</p>
+   <div class="st-range">${[[7, 'Last 7 days'], [30, 'Last 30 days'], [90, 'Last 90 days']].map(([d, l]) => `<button type="button" data-days="${d}" class="${d === days ? 'on' : ''}">${l}</button>`).join('')}</div><div id="st-body"><p class="muted">Loading…</p></div>`;
+  $$('[data-days]', m).forEach(b => b.onclick = () => { S.statDays = +b.dataset.days; tabStats(m); });
+  const { data: a, error } = await sb.rpc('analytics_summary', { p_days: days }); const box = $('#st-body');
+  if (error) { box.innerHTML = `<div class="msg err">Analytics isn’t switched on yet (${esc(error.message)}).</div>`; return; }
+  const n = x => Number(x || 0).toLocaleString('en-US');
+  const chg = (now, before) => { if (!before) return now ? '<span class="st-up">New</span>' : ''; const p = Math.round(100 * (now - before) / before); return `<span class="${p >= 0 ? 'st-up' : 'st-down'}">${p >= 0 ? '▲' : '▼'} ${Math.abs(p)}% vs the ${days} days before</span>`; };
+  const tile = (ic, label, v, extra = '') => `<div class="st-tile"><span class="st-ic">${ic}</span><b>${n(v)}</b><span class="st-l">${label}</span>${extra}</div>`;
+  const daily = a.daily || []; const max = Math.max(1, ...daily.map(d => d.visitors));
+  const fmtD = d => new Date(d + 'T00:00:00').toLocaleDateString('en-SG', { day: 'numeric', month: 'short' });
+  const step = Math.ceil(daily.length / 8);
+  const chart = `<div class="st-card st-wide"><h3>People visiting each day</h3><div class="st-chart" role="img" aria-label="Visitors per day">${daily.map((d, i) => `<div class="st-col" tabindex="0"><i style="height:${Math.max(d.visitors ? 3 : 0, Math.round(100 * d.visitors / max))}%"></i><span class="st-tip"><b>${fmtD(d.day)}</b>${n(d.visitors)} visitor${d.visitors === 1 ? '' : 's'} · ${n(d.views)} page view${d.views === 1 ? '' : 's'}</span>${i % step === 0 ? `<em>${fmtD(d.day)}</em>` : ''}</div>`).join('')}</div>
+    <details class="st-table"><summary>Show as a table</summary><table class="t"><tr><th>Day</th><th>Visitors</th><th>Page views</th></tr>${daily.slice().reverse().map(d => `<tr><td>${fmtD(d.day)}</td><td>${n(d.visitors)}</td><td>${n(d.views)}</td></tr>`).join('')}</table></details></div>`;
+  const list = (title, rows, name = x => x, empty = 'Nothing yet.') => { const mx = Math.max(1, ...rows.map(r => r.n)); return `<div class="st-card"><h3>${title}</h3>${rows.length ? `<ul class="st-list">${rows.map(r => `<li><span class="st-k">${esc(name(r.k))}</span><span class="st-n">${n(r.n)}</span><i style="width:${Math.round(100 * r.n / mx)}%"></i></li>`).join('')}</ul>` : `<p class="muted">${empty}</p>`}</div>`; };
+  const devTot = (a.devices || []).reduce((s, d) => s + d.n, 0) || 1;
+  const dev = `<div class="st-card"><h3>What people use</h3>${(a.devices || []).length ? `<div class="st-dev">${(a.devices || []).map(d => `<div><span>${{ phone: '📱', tablet: '📲', desktop: '💻' }[d.k] || '💻'}</span><b>${Math.round(100 * d.n / devTot)}%</b><small>${esc(d.k[0].toUpperCase() + d.k.slice(1))}</small></div>`).join('')}</div>` : '<p class="muted">Nothing yet.</p>'}</div>`;
+  box.innerHTML = `<div class="st-tiles">${tile('👀', 'Visitors', a.visitors, chg(a.visitors, a.prev_visitors))}${tile('📄', 'Page views', a.views, chg(a.views, a.prev_views))}${tile('▶️', 'Video plays', a.plays)}${tile('📝', 'Registrations', a.signups)}${tile('🙋', 'New accounts', a.new_accounts)}${tile('🗳️', 'Votes cast', a.votes)}${tile('⭐', 'Members in total', a.members)}</div>
+   ${chart}<div class="st-grid">${list('Most visited pages', a.pages || [], k => PAGE_NAMES[k] || k)}${list('Sections people scrolled to', a.sections || [], k => k, 'Counts people who scrolled to each part of the home page.')}
+   ${list('Where visitors came from', a.refs || [])}${dev}${list('Most played videos', a.played || [], k => k, 'No videos played yet.')}</div>
+   <p class="muted" style="font-size:12px">Visitors are counted once per browser. Numbers start from when analytics was switched on.</p>`;
+}
 
 /* content editor */
 function getP(o, path) { return path.reduce((a, k) => a?.[k], o); }
