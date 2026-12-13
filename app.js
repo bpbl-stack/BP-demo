@@ -13,11 +13,12 @@ const DEFAULTS = {
   seo: { title: 'Bikini Pickleball', description: 'Eight players. One court. Real prizes. The boldest pickleball show in Singapore.' },
   theme: { primary: '#5c011d', cream: '#faf3e6', accent: '#e8b04a', logo: '/assets/logo.png' },
   announcement: { on: false, text: 'Season 01 is coming. Join the Members’ Club for first access.', link_label: 'Join now', link: 'members' },
-  order: ['hero', 'about', 'format', 'prize', 'players', 'schedule', 'watch', 'gallery', 'sponsors', 'faq', 'members_teaser', 'contact'],
-  hero: { on: true, nav: '', eyebrow: 'Season 01 · Singapore', title: 'Pickleball,\nbut make it iconic.',
-    subtitle: 'Eight players. One court. Cash prizes, individual awards and a place in the next season.',
-    image: '', button: 'Meet the players', button_link: 'players', button2: 'Members’ Club', button2_link: 'members' },
-  about: { on: true, nav: 'About', eyebrow: 'The show', title: 'What is Bikini Pickleball?',
+  order: ['hero', 'watch', 'about', 'format', 'prize', 'players', 'schedule', 'members_teaser', 'gallery', 'sponsors', 'faq', 'contact'],
+  hero: { on: true, nav: '', eyebrow: 'Season 01 \u00b7 Singapore', title: 'Pickleball\nhas never\nlooked like this',
+    subtitle: 'Eight players. One court. Real cash prizes, real rivalries and a beach-club attitude.',
+    image: '', video: '', button: 'Watch now', button_link: 'watch', button2: 'Join the Members\u2019 Club', button2_link: 'join',
+    ticker: [{ text: 'Real matches' }, { text: 'Real prize money' }, { text: 'Fans vote' }, { text: 'Singapore' }, { text: 'Season 01' }] },
+  about: { on: true, nav: 'About', eyebrow: 'The show', title: 'About us', badges: [{ icon: '\ud83d\udcb0', text: 'Every match is for real money' }, { icon: '\ud83c\udfd3', text: 'Fast, filmed, competitive' }, { icon: '\ud83c\udf34', text: 'Beach-club energy' }],
     body: 'A competitive pickleball series with a beach-club attitude. Real matches, real rivalries, and a prize pool that grows all season.\n\nPlayers choose their own comfortable swimwear and cover options.', image: '' },
   format: { on: true, nav: 'Format', eyebrow: 'How it works', title: 'The format', items: [
     { icon: '🏓', title: '8 players', text: 'A hand-picked line-up competes across the season.' },
@@ -26,8 +27,8 @@ const DEFAULTS = {
     { icon: '🏆', title: 'Prizes', text: 'Cash for the champion plus individual awards.' } ] },
   prize: { on: true, nav: 'Prizes', eyebrow: 'Prize pool', title: 'What’s at stake', text: 'The pool grows as the season goes on.', show_items: true },
   players: { on: true, nav: 'Players', eyebrow: 'The line-up', title: 'The players', intro: '', empty: 'Players will be revealed soon. Stay tuned.', items: [] },
-  schedule: { on: true, nav: 'Schedule', eyebrow: 'Dates', title: 'Schedule', empty: 'Dates announced soon.', items: [] },
-  watch: { on: true, nav: 'Watch', eyebrow: 'Episodes', title: 'Watch', empty: 'Episodes drop soon.', items: [] },
+  schedule: { on: true, nav: 'Events', eyebrow: 'What\u2019s next', title: 'Events', empty: 'Dates announced soon.', items: [] },
+  watch: { on: true, nav: 'Videos', eyebrow: 'Episodes', title: 'Videos', intro: 'Matches, behind the scenes and interviews.', empty: 'Episodes drop soon. Join the Members\u2019 Club to be first to watch.', items: [] },
   gallery: { on: false, nav: 'Gallery', eyebrow: 'Behind the scenes', title: 'Gallery', items: [] },
   sponsors: { on: false, nav: 'Partners', eyebrow: 'Partners', title: 'Our partners', items: [] },
   faq: { on: true, nav: 'FAQ', eyebrow: 'Questions', title: 'FAQ', items: [
@@ -42,11 +43,12 @@ const DEFAULTS = {
   members: { title: 'Members’ Club', intro: 'Sign in to see exclusive posts, videos and early news.',
     pending: 'Thanks for joining! Your membership is waiting for approval. We’ll let you in shortly.',
     empty: 'No exclusive content yet. Check back soon.', auto_approve: false },
-  account: { title: 'Sign in', intro: 'Members and team, sign in here.' },
+  account: { title: 'Sign in', intro: 'Members, sign in here.' },
   landing: { eyebrow: 'Registrations open', countdown_label: 'Registrations close in', form_title: 'Register your interest',
     success: 'You’re on the list! We’ll email you soon.', duplicate: 'You’re already registered with this email. We’ll be in touch.',
     members_link: 'Members sign in', team_link: 'Team sign in', members_cta: 'Join the Members’ Club', members_cta_text: 'Fans: create a free account for exclusive content.' },
-  nav_join: { label: 'Join' }
+  nav_join: { label: 'Join' },
+  vote: { nav: 'Vote', eyebrow: 'Fans decide', title: 'Fan Vote', intro: 'Pick your favourites. One vote per member per poll, so make it count.', signin: 'Members vote. Join free or sign in to cast yours.', empty: 'No votes running right now. Check back soon.' }
 };
 const REG_DEFAULT = { is_open: true, closes_at: new Date(Date.now() + 30 * 864e5).toISOString(), min_age: 21, content: {
   headline: 'Think you have\nwhat it takes?', pitch: 'Eight players. One court. A shot at cash prizes, individual awards and a place in the next season. Register your interest and we will email you.',
@@ -117,6 +119,7 @@ async function loadPublic() {
     sb.from('prize_pool').select('*').eq('id', 1).maybeSingle(),
     sb.from('prize_items').select('*').order('sort')]);
   if (c.data?.data) S.content = merge(clone(DEFAULTS), c.data.data);
+  S.content.order = [...S.content.order.filter(k => DEFAULTS.order.includes(k)), ...DEFAULTS.order.filter(k => !S.content.order.includes(k))];
   if (r.data) S.reg = { ...r.data, content: merge(clone(REG_DEFAULT.content), r.data.content || {}) };
   if (p.data) S.prize = p.data; if (pi.data) S.prizeItems = pi.data;
   S.loadErr = c.error || r.error ? (c.error || r.error).message : null;
@@ -138,6 +141,8 @@ function render() {
   else if (r === 'admin') html = header() + (isAdmin() ? adminPage() : S.session ? `<div class="page"><div class="wrap"><div class="lock"><div class="ic">\u26d4</div><h2 style="color:var(--p)">Admin only</h2><p class="lead" style="margin:10px auto 20px">You\u2019re signed in as ${esc(S.session.user.email)}, which isn\u2019t the owner account.</p><button class="btn" data-signout>Sign out and switch account</button></div></div></div>` : authPage('Admin sign in', 'Only the Bikini Pickleball owner account can open the admin.'));
   else if (r === 'account') html = header() + (S.session ? accountPage() : authPage());
   else if (r === 'members' || r === 'join') html = header() + membersPage(r === 'join');
+  else if (r === 'vote') html = header() + votePage();
+  else if (r === 'lounge') html = header() + loungePage();
   else if (r === 'reset') html = header() + resetPage();
   else if (r === 'check') html = header() + checkPage();
   else if (r === 'landing' && isAdmin()) html = landingPage();
@@ -149,8 +154,11 @@ function showLanding() { if (!regOpen()) return false; if (isAdmin()) return S.v
 
 function after(r) {
   // interactions after render
-  $$('[data-go]').forEach(b => b.onclick = e => { e.preventDefault(); const t = b.dataset.go; $('.hdr nav')?.classList.remove('open'); nav(t); });
-  const mt = $('.menu-t'); if (mt) mt.onclick = () => $('.hdr nav').classList.toggle('open');
+  $$('[data-go]').forEach(b => b.onclick = e => { e.preventDefault(); nav(b.dataset.go); });
+  const mt = $('.menu-t'), ov = $('.ovl'); if (mt && ov) { mt.onclick = () => { ov.hidden = false; requestAnimationFrame(() => ov.classList.add('open')); document.body.style.overflow = 'hidden'; };
+    const shut = () => { ov.classList.remove('open'); document.body.style.overflow = ''; setTimeout(() => ov.hidden = true, 250); }; $('.ovl-x').onclick = shut; $$('a', ov).forEach(a => a.addEventListener('click', shut)); }
+  document.body.style.overflow = '';
+  const hd = $('.hdr'); if (hd) { const sc = () => hd.classList.toggle('scrolled', scrollY > 30); window.onscroll = sc; sc(); }
   $$('[data-signout]').forEach(b => b.onclick = signOut);
   $$('[data-view]').forEach(b => b.onclick = () => { S.view = b.dataset.view; localStorage.setItem('bp_view', S.view); if (route() === 'home') render(); else go('home'); });
   const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .12 });
@@ -159,6 +167,9 @@ function after(r) {
   if ($('#reg-form')) bindLanding();
   if ($('#auth-form')) bindAuth();
   if ((r === 'members' || r === 'join') && isMember()) loadPosts();
+  if (r === 'vote') loadPolls('vote', $('#polls'));
+  if (r === 'lounge' && isMember() && $('#lounge')) loadLounge();
+  const ok21 = $('#ok21'); if (ok21) ok21.onclick = () => { localStorage.setItem('bp_21', '1'); render(); };
   if (r === 'admin' && isAdmin()) bindAdmin();
   if (r === 'check') runChecks();
   if (r === 'reset') bindReset();
@@ -168,7 +179,7 @@ function after(r) {
 function nav(t) {
   if (!t) return; const u = safeUrl(t);
   if (/^https?:/i.test(t)) { window.open(u, '_blank', 'noopener'); return; }
-  if (['members', 'join', 'account', 'admin', 'check'].includes(t)) return go(t);
+  if (['members', 'join', 'account', 'admin', 'check', 'vote', 'lounge'].includes(t)) return go(S.session && t === 'join' ? 'members' : t);
   if (t === 'register' || t === 'top') { if (route() !== 'home') go('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
   const scroll = () => { const el = document.getElementById('s-' + t); if (el) el.scrollIntoView({ behavior: 'smooth' }); };
   if (route() !== 'home' || showLanding()) { if (isAdmin()) { S.view = 'main'; localStorage.setItem('bp_view', 'main'); } go('home'); setTimeout(scroll, 120); } else scroll();
@@ -176,15 +187,21 @@ function nav(t) {
 
 /* ---------- shared chrome ---------- */
 function header() {
-  const C = S.content; const links = C.order.filter(k => C[k]?.on && C[k]?.nav).map(k => `<a href="#" data-go="${k}">${esc(C[k].nav)}</a>`).join('');
-  const acct = S.session ? `<a href="#account">Account</a>` : `<a href="#account">Sign in</a>`;
+  const C = S.content; const items = C.order.filter(k => C[k]?.on && C[k]?.nav).map(k => [k, C[k].nav]);
   const ann = C.announcement.on && C.announcement.text ? `<div class="annc">${esc(C.announcement.text)} ${C.announcement.link ? `<a href="#" data-go="${esc(C.announcement.link)}">${esc(C.announcement.link_label || 'More')}</a>` : ''}</div>` : '';
-  return `${ann}<header class="hdr"><div class="wrap"><a class="logo" href="#" data-go="top"><img src="${logo()}" alt="Bikini Pickleball"></a>
-  <button class="menu-t" aria-label="Menu">☰</button><nav>${showLanding() ? '' : links}<a href="#members">Members</a>${isAdmin() ? '<a href="#admin">Admin</a>' : ''}${acct}${S.session ? '' : `<a href="#join" class="btn gold sm" style="opacity:1;color:var(--p2)">${esc(C.nav_join?.label || 'Join')}</a>`}</nav></div></header>`;
+  const acct = S.session ? `<a class="pill-btn ghost" href="#account">Account</a>` : `<a class="pill-btn ghost hide-xs" href="#account">Sign in</a><a class="pill-btn gold" href="#join">${esc(C.nav_join?.label || 'Join')}</a>`;
+  const links = showLanding() ? [] : [...items.slice(0, 5), ...(C.vote?.nav ? [['vote', C.vote.nav]] : []), ...items.slice(5)];
+  return `${ann}<header class="hdr"><div class="pill"><a class="logo" href="#" data-go="top"><img src="${logo()}" alt="Bikini Pickleball"></a>
+  <nav class="inline">${links.slice(0, 6).map(([k, l]) => `<a href="#" data-go="${k}">${esc(l)}</a>`).join('')}</nav>
+  <div class="acts">${acct}<button class="menu-t" aria-label="Open menu"><span></span><span></span></button></div></div></header>
+  <div class="ovl" hidden><button class="ovl-x" aria-label="Close menu">×</button><nav>${links.map(([k, l], i) => `<a href="#" data-go="${k}" style="--i:${i}">${esc(l)}</a>`).join('')}<a href="#members" style="--i:${links.length}">Members’ Club</a>${S.session ? '' : `<a href="#account" style="--i:${links.length + 1}">Sign in</a>`}</nav>
+  <div class="ovl-ft">${S.content.contact.email ? `<a href="mailto:${esc(S.content.contact.email)}">${esc(S.content.contact.email)}</a>` : ''}</div></div>`;
 }
 function footer() {
-  const F = S.content.footer;
-  return `<footer class="ft"><div class="wrap"><img src="${logo()}" alt=""><span>${esc(F.text)}${(F.links || []).map(l => safeUrl(l.url) ? `<a href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${esc(l.label)}</a>` : '').join('')}<a href="#account">Sign in</a></span></div></footer>`;
+  const F = S.content.footer, C = S.content; const items = C.order.filter(k => C[k]?.on && C[k]?.nav);
+  return `<footer class="ft"><div class="wrap"><div class="ft-top"><img src="${logo()}" alt="Bikini Pickleball"><nav>${items.map(k => `<a href="#" data-go="${k}">${esc(C[k].nav)}</a>`).join('')}${C.vote?.nav ? `<a href="#vote">${esc(C.vote.nav)}</a>` : ''}<a href="#members">Members</a></nav>
+  ${C.contact.email ? `<a class="ft-mail" href="mailto:${esc(C.contact.email)}">${esc(C.contact.email)}</a>` : ''}</div>
+  <div class="ft-bot"><span>${esc(F.text)}</span><span>${(F.links || []).map(l => safeUrl(l.url) ? `<a href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${esc(l.label)}</a>` : '').join('')}</span></div></div></footer>`;
 }
 function adminBar() {
   if (!isAdmin()) return ''; const open = regOpen(); const r = route();
@@ -219,7 +236,7 @@ function landingPage() {
    <label class="chk"><input type="checkbox" name="consent" required> ${esc(c.consent)}</label>
    <div id="reg-msg"></div><button class="btn" style="width:100%;margin-top:6px" type="submit">${esc(c.button)}</button></form>`
    : `<div class="done"><div class="big">🏓</div><h3>Registrations are closed</h3></div>`}</div></div>
-  <div class="links"><a href="#members">${esc(L.members_link)}</a> · <a href="#account">${esc(L.team_link)}</a></div></div>`;
+  <div class="links"><a href="#members">${esc(L.members_link)}</a></div></div>`;
 }
 function bindLanding() {
   const form = $('#reg-form'); const f = S.reg.content.fields;
@@ -259,13 +276,20 @@ function mainSite() {
   return header() + C.order.filter(k => C[k]?.on && R[k]).map(k => R[k](C[k], k)).join('') + footer();
 }
 const sec = (k, cls, inner) => `<section class="s ${cls}" id="s-${k}"><div class="wrap reveal">${inner}</div></section>`;
-const head = (x, light) => `${x.eyebrow ? `<span class="eyebrow">${esc(x.eyebrow)}</span>` : ''}<h2 ${light ? '' : 'style="color:var(--p)"'}>${esc(x.title)}</h2>`;
+const head = (x, light) => `<div class="sh">${x.eyebrow ? `<span class="eyebrow">${esc(x.eyebrow)}</span>` : ''}<h2 class="big ${light ? 'light' : ''}">${esc(x.title)}</h2></div>`;
 function hero(x) {
-  return `<section class="hero" id="s-hero">${x.image ? `<div class="bg" style="background-image:url('${esc(safeUrl(x.image))}')"></div>` : ''}<div class="ball"></div>
-  <div class="wrap reveal">${x.eyebrow ? `<span class="eyebrow">${esc(x.eyebrow)}</span>` : ''}<h1>${esc(x.title)}</h1><p>${esc(x.subtitle)}</p>
-  <div class="ctas">${x.button ? `<a class="btn gold" href="#" data-go="${esc(x.button_link)}">${esc(x.button)}</a>` : ''}${x.button2 ? `<a class="btn ghost" href="#" data-go="${esc(x.button2_link)}">${esc(x.button2)}</a>` : ''}</div></div></section>`;
+  const media = x.video ? (ytId(x.video) ? `<img src="https://i.ytimg.com/vi/${ytId(x.video)}/maxresdefault.jpg" alt="">` : /\.(mp4|webm)(\?|$)/i.test(x.video) ? `<video src="${esc(safeUrl(x.video))}" autoplay muted loop playsinline></video>` : '') : '';
+  const img = !media && x.image ? `<img src="${esc(safeUrl(x.image))}" alt="">` : '';
+  const tick = (x.ticker || []).filter(t => t.text); const tk = tick.map(t => `<span>${esc(t.text)}</span><i>●</i>`).join('');
+  return `<section class="hero" id="s-hero"><div class="wrap"><div class="hero-head reveal">${x.eyebrow ? `<span class="eyebrow">${esc(x.eyebrow)}</span>` : ''}<h1>${esc(x.title)}</h1></div>
+  <div class="hero-card reveal">${media || img || `<div class="hero-art"><div class="ball"></div><img src="/assets/icon.png" alt=""></div>`}<div class="hero-ov">
+   <p>${esc(x.subtitle)}</p><div class="ctas">${x.button ? `<a class="btn gold" href="#" ${x.video ? 'data-herovid' : `data-go="${esc(x.button_link)}"`}>${x.video ? '▶ ' : ''}${esc(x.button)}</a>` : ''}${x.button2 ? `<a class="btn glass" href="#" data-go="${esc(x.button2_link)}">${esc(x.button2)}</a>` : ''}</div></div></div></div>
+  ${tick.length ? `<div class="ticker" aria-hidden="true"><div class="tk-in">${tk}${tk}${tk}${tk}</div></div>` : ''}</section>`;
 }
-function about(x, k) { return sec(k, '', `<div class="grid2"><div>${head(x)}<p class="lead pre" style="margin-top:18px">${esc(x.body)}</p></div>${x.image ? `<img class="img-r" src="${esc(safeUrl(x.image))}" alt="">` : `<img src="/assets/icon.png" alt="" style="border-radius:24px;max-width:360px;justify-self:center;width:100%">`}</div>`); }
+function about(x, k) {
+  return sec(k, 'about', `<div class="grid2"><div>${head(x)}${(x.badges || []).length ? `<div class="badges">${x.badges.map(b => `<div class="badge"><span>${esc(b.icon)}</span>${esc(b.text)}</div>`).join('')}</div>` : ''}<p class="lead pre">${esc(x.body)}</p></div>
+  <div class="blob">${x.image ? `<img src="${esc(safeUrl(x.image))}" alt="">` : `<div class="blob-ball"></div>`}</div></div>`);
+}
 function format(x, k) { return sec(k, 'alt', `${head(x)}<div class="cards">${(x.items || []).map(i => `<div class="card"><div class="ic">${esc(i.icon)}</div><h3>${esc(i.title)}</h3><p class="pre">${esc(i.text)}</p></div>`).join('')}</div>`); }
 function prize(x, k) {
   const p = S.prize || { current_amount: 0, target_amount: 1, currency: 'SGD', season: '' }; const w = Math.min(100, Math.round(p.current_amount / p.target_amount * 100));
@@ -277,12 +301,24 @@ function players(x, k) {
   const it = x.items || [];
   return sec(k, '', `${head(x)}${x.intro ? `<p class="lead pre" style="margin-top:14px">${esc(x.intro)}</p>` : ''}${it.length ? `<div class="players">${it.map((p, i) => `<button class="player" data-player="${i}">${p.photo ? `<img src="${esc(safeUrl(p.photo))}" alt="${esc(p.name)}" loading="lazy">` : `<div class="ph">BP</div>`}<div class="cap"><b>${esc(p.name)}</b><span>${esc(p.tagline || '')}</span></div></button>`).join('')}</div>` : `<div class="empty">${esc(x.empty)}</div>`}`);
 }
-function schedule(x, k) { const it = x.items || []; return sec(k, 'alt', `${head(x)}${it.length ? `<div class="tl">${it.map(e => `<div class="ev"><div class="d">${esc(e.date)}</div><div><b>${esc(e.title)}</b>${e.location ? `<div class="muted">📍 ${esc(e.location)}</div>` : ''}${e.details ? `<p class="pre" style="margin:6px 0 0">${esc(e.details)}</p>` : ''}</div></div>`).join('')}</div>` : `<div class="empty">${esc(x.empty)}</div>`}`); }
-function watch(x, k) { const it = x.items || []; return sec(k, '', `${head(x)}${it.length ? `<div class="vids">${it.map((v, i) => `<button class="vid" data-vid="${i}">${thumbOf(v) ? `<img src="${esc(safeUrl(thumbOf(v)))}" alt="" loading="lazy">` : ''}<div class="play">▶</div><div class="t">${esc(v.title)}</div></button>`).join('')}</div>` : `<div class="empty">${esc(x.empty)}</div>`}`); }
+function schedule(x, k) {
+  const it = x.items || [];
+  return sec(k, 'alt', `<div class="row-head">${head(x)}${it.length > 1 ? `<div class="car-btns"><button class="cbtn" data-car="-1" aria-label="Previous">← Prev</button><button class="cbtn" data-car="1" aria-label="Next">Next →</button></div>` : ''}</div>
+  ${it.length ? `<div class="car" id="car">${it.map(e => `<article class="ev">${e.image ? `<img src="${esc(safeUrl(e.image))}" alt="" loading="lazy">` : '<div class="ev-art"></div>'}<span class="date">${esc(e.date)}</span><div class="ev-body"><h3>${esc(e.title)}</h3>${e.location ? `<div class="loc">📍 ${esc(e.location)}</div>` : ''}${e.details ? `<p class="pre">${esc(e.details)}</p>` : ''}${safeUrl(e.link) ? `<a class="btn gold sm" href="${esc(safeUrl(e.link))}" target="_blank" rel="noopener">${esc(e.link_label || 'Details')}</a>` : ''}</div></article>`).join('')}</div>` : `<div class="empty">${esc(x.empty)}</div>`}`);
+}
+function watch(x, k) {
+  const it = x.items || []; const cats = [...new Set(it.map(v => (v.category || '').trim()).filter(Boolean))];
+  if (!it.length) return sec(k, 'dark', `${head(x, true)}<div class="empty light">${esc(x.empty)}</div>`);
+  const [f, ...rest] = it;
+  const card = (v, i, cls) => `<button class="vid ${cls}" data-vid="${i}" data-c="${esc((v.category || '').trim())}">${thumbOf(v) ? `<img src="${esc(safeUrl(thumbOf(v)))}" alt="" loading="lazy">` : ''}<div class="play">▶</div><div class="t">${v.category ? `<small>${esc(v.category)}</small>` : ''}${esc(v.title)}</div></button>`;
+  return sec(k, 'dark', `<div class="row-head">${head(x, true)}${x.intro ? `<p class="lead" style="max-width:420px;opacity:.85">${esc(x.intro)}</p>` : ''}</div>
+  ${cats.length ? `<div class="chips vchips"><button class="chip on" data-cat="">All</button>${cats.map(c => `<button class="chip" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}
+  <div class="vwrap">${card(f, 0, 'feat')}${rest.length ? `<div class="vids">${rest.map((v, i) => card(v, i + 1, '')).join('')}</div>` : ''}</div>`);
+}
 function gallery(x, k) { const it = x.items || []; return it.length ? sec(k, 'alt', `${head(x)}<div class="gal">${it.map((g, i) => `<button data-gal="${i}"><img src="${esc(safeUrl(g.image))}" alt="${esc(g.caption || '')}" loading="lazy"></button>`).join('')}</div>`) : ''; }
 function sponsors(x, k) { const it = x.items || []; return it.length ? sec(k, '', `<div class="center">${head(x)}</div><div class="sponsors">${it.map(s => `<a ${safeUrl(s.url) ? `href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener"` : ''} title="${esc(s.name)}">${s.logo ? `<img src="${esc(safeUrl(s.logo))}" alt="${esc(s.name)}">` : `<b>${esc(s.name)}</b>`}</a>`).join('')}</div>`) : ''; }
 function faq(x, k) { return sec(k, 'alt', `${head(x)}<div class="faq">${(x.items || []).map(q => `<details><summary>${esc(q.q)}</summary><p>${esc(q.a)}</p></details>`).join('')}</div>`); }
-function members_teaser(x, k) { return sec(k, 'dark', `<div class="grid2"><div>${head(x, true)}<p class="lead" style="margin:16px 0 24px">${esc(x.text)}</p><a class="btn gold" href="${S.session ? '#members' : '#join'}">${esc(x.button)}</a></div><div class="center" style="font-size:110px">🔒</div></div>`); }
+function members_teaser(x, k) { return sec(k, 'cta', `<div class="cta-card"><div>${head(x, true)}<p class="lead">${esc(x.text)}</p></div><div class="cta-act"><a class="btn gold" href="${S.session ? '#members' : '#join'}">${esc(x.button)}</a>${S.session ? '' : '<a class="btn glass" href="#account">Sign in</a>'}</div></div>`); }
 function contact(x, k) {
   const l = []; if (x.email) l.push(`<a class="btn" href="mailto:${esc(x.email)}">✉ ${esc(x.email)}</a>`);
   const soc = (u, n, base) => { if (!u) return; const url = /^https?:/.test(u) ? u : base + u.replace(/^@/, ''); l.push(`<a class="btn ghost" style="color:var(--p)" href="${esc(safeUrl(url))}" target="_blank" rel="noopener">${n}</a>`); };
@@ -291,6 +327,9 @@ function contact(x, k) {
 }
 function bindMainInteractions() {
   const C = S.content;
+  $$('[data-cat]').forEach(b => b.onclick = () => { $$('[data-cat]').forEach(x => x.classList.toggle('on', x === b)); $$('.vwrap .vid').forEach(v => v.hidden = !!b.dataset.cat && v.dataset.c !== b.dataset.cat); });
+  $$('[data-car]').forEach(b => b.onclick = () => { const c = $('#car'); c.scrollBy({ left: +b.dataset.car * ((c.querySelector('.ev')?.offsetWidth || 380) + 20), behavior: 'smooth' }); });
+  $$('[data-herovid]').forEach(b => b.onclick = e => { e.preventDefault(); modal(embedHtml(C.hero.video)); });
   $$('[data-player]').forEach(b => b.onclick = () => { const p = C.players.items[+b.dataset.player]; const ig = (p.instagram || '').replace(/^@/, '');
     modal(`<div class="grid2" style="gap:24px;align-items:start">${p.photo ? `<img class="img-r" style="aspect-ratio:3/4" src="${esc(safeUrl(p.photo))}" alt="">` : ''}<div><span class="eyebrow">${esc(p.tagline || '')}</span><h2 style="color:var(--p)">${esc(p.name)}</h2>
     ${p.country ? `<p class="muted">${esc(p.country)}</p>` : ''}<p class="pre">${esc(p.bio || '')}</p>${ig ? `<a class="btn" href="https://instagram.com/${esc(ig)}" target="_blank" rel="noopener">@${esc(ig)} on Instagram</a>` : ''}</div></div>`); });
@@ -357,7 +396,64 @@ function membersPage(join) {
   const M = S.content.members;
   if (!S.session) return `<div class="page"><div class="wrap"><div class="lock"><div class="ic">🔒</div><h2 style="color:var(--p)">${esc(M.title)}</h2><p class="lead" style="margin:10px auto 26px">${esc(M.intro)}</p></div><div class="auth">${authForm(join)}</div></div></div>`;
   if (!isMember()) return `<div class="page"><div class="wrap"><div class="lock"><div class="ic">⏳</div><h2 style="color:var(--p)">${esc(M.title)}</h2><p class="lead" style="margin:10px auto">${esc(M.pending)}</p><p class="muted">Signed in as ${esc(S.session.user.email)}</p><button class="btn ghost" style="color:var(--p)" data-signout>Sign out</button></div></div></div>`;
-  return `<div class="page"><div class="wrap"><div class="lock"><span class="eyebrow">Members only</span><h2 style="color:var(--p)">${esc(M.title)}</h2></div><div class="posts" id="posts"><p class="center muted">Loading…</p></div></div></div>${footer()}`;
+  return `<div class="page"><div class="wrap">${memberTabs('members')}<div class="lock"><span class="eyebrow">Members only</span><h2 style="color:var(--p)">${esc(M.title)}</h2></div><div class="posts" id="posts"><p class="center muted">Loading…</p></div></div></div>${footer()}`;
+}
+function memberTabs(on) {
+  const L = S.lounge || LOUNGE;
+  return `<nav class="mtabs" aria-label="Members area">${[['members', '📰 Feed'], ['vote', '🗳️ ' + (S.content.vote?.title || 'Fan Vote')], ['lounge', '🌶️ ' + (L.title || 'After Dark')]].map(([k, l]) => `<a href="#${k}" class="${on === k ? 'on' : ''}">${esc(l)}</a>`).join('')}</nav>`;
+}
+function votePage() {
+  const V = S.content.vote;
+  return `<div class="page"><div class="wrap">${S.session && isMember() ? memberTabs('vote') : ''}<div class="lock"><span class="eyebrow">${esc(V.eyebrow)}</span><h2 class="big">${esc(V.title)}</h2><p class="lead" style="margin:12px auto 0">${esc(V.intro)}</p>
+   ${S.session && isMember() ? '' : `<div class="note-cta"><span>${esc(S.session ? S.content.members.pending : V.signin)}</span>${S.session ? '' : '<a class="btn gold sm" href="#join">Join free</a><a class="btn sm ghost" style="color:var(--p)" href="#account">Sign in</a>'}</div>`}</div>
+   <div class="polls" id="polls"><p class="center muted">Loading…</p></div></div></div>${footer()}`;
+}
+const LOUNGE = { title: 'After Dark', eyebrow: 'Members only · 21+', intro: 'The cheeky side of the club. Vote on the looks, spin for a dare, and keep it between us.',
+  warning: 'Heads up: this page is a little cheeky. It’s for members aged 21 and over.', wheel_title: 'Spin the dare', wheel_button: 'Spin',
+  dares: ['Post your best courtside pose', 'Wear your boldest swimwear to the next game', 'Blow a kiss to the camera on your next point', 'Tell us your celebrity crush', 'Rate your own serve out of 10, honestly', 'Send a cheeky selfie to the group chat', 'Do a victory dance after your next rally', 'Pick a player you’d want as your doubles partner tonight'],
+  polls_title: 'Hot or not', polls_empty: 'New cheeky polls drop soon.' };
+function loungePage() {
+  if (!S.session || !isMember()) return membersPage(false);
+  if (!localStorage.getItem('bp_21')) { const L = S.lounge || LOUNGE; return `<div class="page"><div class="wrap">${memberTabs('lounge')}<div class="lock gate"><div class="ic">🌶️</div><h2 style="color:var(--p)">${esc(L.title)}</h2><p class="lead" style="margin:12px auto 24px">${esc(L.warning)}</p><button class="btn gold" id="ok21">I’m 21+, let me in</button> <a class="btn ghost" style="color:var(--p)" href="#members">Back to the feed</a></div></div></div>`; }
+  return `<div class="page dark-page"><div class="wrap">${memberTabs('lounge')}<div id="lounge"><p class="center muted">Loading…</p></div></div></div>${footer()}`;
+}
+async function loadLounge() {
+  const box = $('#lounge'); const { data } = await sb.from('members_content').select('data').eq('id', 'lounge').maybeSingle();
+  const L = S.lounge = { ...LOUNGE, ...(data?.data || {}) }; const dares = (L.dares || []).filter(Boolean);
+  const n = Math.max(dares.length, 1), seg = 360 / n, cols = ['#5c011d', '#e8b04a', '#8a0b33', '#f6d27a'];
+  const grad = dares.map((_, i) => `${n % 2 && i === n - 1 ? cols[2] : cols[i % 2]} ${i * seg}deg ${(i + 1) * seg}deg`).join(',');
+  box.innerHTML = `<div class="lock"><span class="eyebrow">${esc(L.eyebrow)}</span><h2 class="big light">${esc(L.title)}</h2><p class="lead" style="margin:12px auto 0">${esc(L.intro)}</p></div>
+   ${dares.length ? `<section class="wheel-box"><h3>${esc(L.wheel_title)}</h3><div class="wheel-wrap"><div class="wheel-ptr"></div><div class="wheel" id="wheel" style="background:conic-gradient(${grad})">${dares.map((_, i) => `<span style="transform:rotate(${i * seg + seg / 2}deg)"><b>${i + 1}</b></span>`).join('')}</div></div>
+   <button class="btn gold" id="spin">${esc(L.wheel_button)}</button><div class="dare" id="dare" hidden></div></section>` : ''}
+   <section><h3 class="sub-h">${esc(L.polls_title)}</h3><div class="polls" id="spicy"><p class="center muted">Loading…</p></div></section>`;
+  let rot = 0, busy = false; const sp = $('#spin');
+  if (sp) sp.onclick = () => { if (busy) return; busy = true; const i = Math.floor(Math.random() * n); rot += 360 * 5 + (360 - (i * seg + seg / 2)) - (rot % 360);
+    $('#wheel').style.transform = `rotate(${rot}deg)`; $('#dare').hidden = true;
+    setTimeout(() => { const d = $('#dare'); d.innerHTML = `<small>Dare #${i + 1}</small>${esc(dares[i])}`; d.hidden = false; busy = false; }, 4100); };
+  loadPolls('spicy', $('#spicy'));
+}
+async function loadPolls(kind, box) {
+  if (!box) return; const { data, error } = await sb.from('polls').select('*').eq('kind', kind).order('sort').order('created_at', { ascending: false });
+  if (error) { box.innerHTML = `<div class="msg err">${esc(error.message)}</div>`; return; }
+  const empty = kind === 'vote' ? S.content.vote.empty : (S.lounge || LOUNGE).polls_empty;
+  if (!data.length) { box.innerHTML = `<div class="empty ${kind === 'spicy' ? 'light' : ''}">${esc(empty)}</div>`; return; }
+  const mine = {}; if (S.session) { const { data: v } = await sb.from('poll_votes').select('poll_id,choice').eq('user_id', S.session.user.id); (v || []).forEach(x => mine[x.poll_id] = x.choice); }
+  const res = {}; await Promise.all(data.filter(p => mine[p.id] !== undefined || isAdmin()).map(async p => { const { data: r } = await sb.rpc('poll_results', { p_poll: p.id }); if (r && r.length) { res[p.id] = {}; r.forEach(x => res[p.id][x.choice] = Number(x.votes)); } }));
+  const priv = [...new Set(data.flatMap(p => (p.options || []).map(o => o.image)).filter(x => x && !/^https?:/.test(x)))]; const urls = {};
+  if (priv.length) { const { data: su } = await sb.storage.from('members-media').createSignedUrls(priv, 3600); (su || []).forEach(x => urls[x.path] = x.signedUrl); }
+  const img = x => !x ? '' : /^https?:/.test(x) ? safeUrl(x) : urls[x] || '';
+  box.innerHTML = data.map(p => { const voted = mine[p.id]; const r = res[p.id]; const tot = r ? Object.values(r).reduce((a, b) => a + b, 0) : 0; const opts = p.options || []; const pics = opts.some(o => o.image);
+    return `<article class="poll ${kind}"><div class="poll-h"><h3>${esc(p.question)}</h3><span class="pill ${p.is_open ? 'subscriber' : 'user'}">${p.is_open ? 'Open' : 'Closed'}</span></div>${p.details ? `<p class="pre muted">${esc(p.details)}</p>` : ''}
+    <div class="opts ${pics ? 'pics' : ''}">${opts.map((o, i) => { const pc = r && tot ? Math.round(100 * (r[i] || 0) / tot) : null;
+      return `<button class="opt ${voted === i ? 'mine' : ''}" data-poll="${p.id}" data-ch="${i}" ${voted !== undefined || !p.is_open ? 'disabled' : ''}>${img(o.image) ? `<img src="${esc(img(o.image))}" alt="" loading="lazy">` : ''}<span class="ol"><span>${esc(o.label)}${voted === i ? ' ✓' : ''}</span>${pc !== null ? `<b>${pc}%</b>` : ''}</span>${pc !== null ? `<i style="width:${pc}%"></i>` : ''}</button>`; }).join('')}</div>
+    <div class="poll-f">${voted !== undefined ? (r ? `You voted · ${tot} vote${tot === 1 ? '' : 's'} so far` : 'Thanks, your vote is in. Results are hidden for this one.') : p.is_open ? (S.session && isMember() ? 'Tap your pick. One vote each, and it’s final.' : 'Members only. Sign in to vote.') : 'Voting has closed.'}</div></article>`; }).join('');
+  $$('[data-poll]', box).forEach(b => b.onclick = async () => {
+    if (!S.session) { toast('Join or sign in to vote.'); return go('join'); }
+    if (!isMember()) return toast('Your membership is waiting for approval.', true);
+    $$('[data-poll="' + b.dataset.poll + '"]', box).forEach(x => x.disabled = true);
+    const { error } = await sb.rpc('cast_vote', { p_poll: +b.dataset.poll, p_choice: +b.dataset.ch });
+    if (error) toast(error.message, true); else toast('Vote counted 🎉'); loadPolls(kind, box);
+  });
 }
 async function loadPosts() {
   const box = $('#posts'); const { data, error } = await sb.from('members_posts').select('*').eq('published', true).order('pinned', { ascending: false }).order('created_at', { ascending: false });
@@ -381,14 +477,14 @@ const SCHEMA = {
   seo: { label: 'Search & sharing', fields: [T('title', 'Browser tab title'), TA('description', 'Search description')] },
   announcement: { label: 'Announcement bar', fields: [TOG('on', 'Show the announcement bar'), T('text', 'Message'), T('link_label', 'Link text'), LNK('link', 'Link goes to')] },
   layout: { label: 'Section order', special: 'layout' },
-  hero: { label: 'Top banner', fields: [SHOW, EB, TA('title', 'Big title'), TA('subtitle', 'Subtitle'), IMG('image', 'Background photo'), T('button', 'Button 1 text'), LNK('button_link', 'Button 1 goes to'), T('button2', 'Button 2 text'), LNK('button2_link', 'Button 2 goes to')] },
-  about: { label: 'About', fields: [SHOW, NAV, EB, TI, TA('body', 'Text'), IMG('image', 'Photo')] },
+  hero: { label: 'Top banner', fields: [SHOW, EB, TA('title', 'Big title'), TA('subtitle', 'Subtitle'), IMG('image', 'Big photo'), T('video', 'Video link (optional; YouTube, Vimeo or .mp4, plays from button 1)'), T('button', 'Button 1 text'), LNK('button_link', 'Button 1 goes to'), T('button2', 'Button 2 text'), LNK('button2_link', 'Button 2 goes to'), LIST('ticker', 'Scrolling ticker words', [T('text', 'Word or phrase')], 'text')] },
+  about: { label: 'About', fields: [SHOW, NAV, EB, TI, LIST('badges', 'Highlight badges', [T('icon', 'Emoji'), T('text', 'Text')], 'text'), TA('body', 'Text'), IMG('image', 'Photo')] },
   format: { label: 'Format', fields: [SHOW, NAV, EB, TI, LIST('items', 'Cards', [T('icon', 'Emoji'), T('title', 'Title'), TA('text', 'Text')], 'title')] },
   prize: { label: 'Prize section', fields: [SHOW, NAV, EB, TI, TA('text', 'Text'), TOG('show_items', 'Show the prize breakdown')], note: 'Amounts are edited under Prize pool.' },
   players: { label: 'Players', fields: [SHOW, NAV, EB, TI, TA('intro', 'Intro'), T('empty', 'Text when no players yet'),
     LIST('items', 'Players', [T('name', 'Name'), T('tagline', 'Tagline'), IMG('photo', 'Photo'), T('country', 'Country'), T('instagram', 'Instagram handle'), TA('bio', 'Bio')], 'name')] },
-  schedule: { label: 'Schedule', fields: [SHOW, NAV, EB, TI, T('empty', 'Text when empty'), LIST('items', 'Events', [T('date', 'Date (e.g. 12 Feb)'), T('title', 'Event'), T('location', 'Location'), TA('details', 'Details')], 'title')] },
-  watch: { label: 'Videos', fields: [SHOW, NAV, EB, TI, T('empty', 'Text when empty'), LIST('items', 'Videos', [T('title', 'Title'), T('url', 'YouTube, Vimeo or .mp4 link'), IMG('thumbnail', 'Thumbnail (optional, YouTube is automatic)'), TA('description', 'Description')], 'title')] },
+  schedule: { label: 'Schedule', fields: [SHOW, NAV, EB, TI, T('empty', 'Text when empty'), LIST('items', 'Events', [T('date', 'Date (e.g. 12 Feb 2027)'), T('title', 'Event'), IMG('image', 'Photo'), T('location', 'Location'), TA('details', 'Details'), T('link', 'Button link (optional)'), T('link_label', 'Button text')], 'title')] },
+  watch: { label: 'Videos', fields: [SHOW, NAV, EB, TI, TA('intro', 'Intro'), T('empty', 'Text when empty'), LIST('items', 'Videos (the first one is shown big)', [T('title', 'Title'), T('category', 'Category (e.g. Matches, Behind the scenes)'), T('url', 'YouTube, Vimeo or .mp4 link'), IMG('thumbnail', 'Thumbnail (optional, YouTube is automatic)'), TA('description', 'Description')], 'title')] },
   gallery: { label: 'Gallery', fields: [SHOW, NAV, EB, TI, LIST('items', 'Photos', [IMG('image', 'Photo'), T('caption', 'Caption')], 'caption')] },
   sponsors: { label: 'Partners', fields: [SHOW, NAV, EB, TI, LIST('items', 'Partners', [T('name', 'Name'), IMG('logo', 'Logo'), T('url', 'Website')], 'name')] },
   faq: { label: 'FAQ', fields: [SHOW, NAV, EB, TI, LIST('items', 'Questions', [T('q', 'Question'), TA('a', 'Answer')], 'q')] },
@@ -397,11 +493,12 @@ const SCHEMA = {
   footer: { label: 'Footer', fields: [T('text', 'Footer text'), LIST('links', 'Footer links', [T('label', 'Text'), T('url', 'Link')], 'label')] },
   members: { label: 'Members page text', fields: [TI, TA('intro', 'Text for signed-out visitors'), TA('pending', 'Text while waiting for approval'), T('empty', 'Text when there are no posts')] },
   nav_join: { label: 'Join button (top menu)', fields: [T('label', 'Button text')] },
+  vote: { label: 'Fan Vote page text', note: 'The polls themselves are in the "Fan vote & polls" tab.', fields: [NAV, EB, TI, TA('intro', 'Intro'), TA('signin', 'Text for visitors who are not members'), T('empty', 'Text when no polls are running')] },
   account: { label: 'Sign-in page text', fields: [TI, TA('intro', 'Intro')] },
-  landing: { label: 'Landing page extras', fields: [EB, T('countdown_label', 'Countdown label'), T('form_title', 'Form title'), TA('success', 'Message after signing up'), TA('duplicate', 'Message if already registered'), T('members_cta', 'Members button text (leave empty to hide)'), T('members_cta_text', 'Text above the members button'), T('members_link', 'Members link text'), T('team_link', 'Team link text')], note: 'Headline, pitch and form wording are under Registration.' }
+  landing: { label: 'Landing page extras', fields: [EB, T('countdown_label', 'Countdown label'), T('form_title', 'Form title'), TA('success', 'Message after signing up'), TA('duplicate', 'Message if already registered'), T('members_cta', 'Members button text (leave empty to hide)'), T('members_cta_text', 'Text above the members button'), T('members_link', 'Members link text')], note: 'Headline, pitch and form wording are under Registration.' }
 };
-const SEC_NAMES = { hero: 'Top banner', about: 'About', format: 'Format', prize: 'Prize pool', players: 'Players', schedule: 'Schedule', watch: 'Videos', gallery: 'Gallery', sponsors: 'Partners', faq: 'FAQ', members_teaser: 'Members promo', contact: 'Contact' };
-const TABS = [['content', 'Website content'], ['registration', 'Registration & reveal'], ['signups', 'Sign-ups'], ['members', 'Members'], ['posts', 'Members content'], ['prize', 'Prize pool'], ['activity', 'Activity log']];
+const SEC_NAMES = { hero: 'Top banner', about: 'About', format: 'Format', prize: 'Prize pool', players: 'Players', schedule: 'Events', watch: 'Videos', gallery: 'Gallery', sponsors: 'Partners', faq: 'FAQ', members_teaser: 'Members promo', contact: 'Contact' };
+const TABS = [['content', 'Website content'], ['registration', 'Registration & reveal'], ['signups', 'Sign-ups'], ['members', 'Members'], ['posts', 'Members content'], ['polls', 'Fan vote & polls'], ['lounge', 'After Dark page'], ['prize', 'Prize pool'], ['activity', 'Activity log']];
 
 function adminPage() {
   if (!S.draft) S.draft = clone(S.content);
@@ -409,7 +506,7 @@ function adminPage() {
    <div class="grp">Help</div><button onclick="location.hash='check'">Self-test</button></aside><main id="adm-main"></main></div>`;
 }
 function bindAdmin() { $$('[data-tab]').forEach(b => b.onclick = () => { if (S.dirty && !window.confirm('You have unsaved changes. Leave without saving?')) return; S.dirty = false; S.draft = clone(S.content); S.adminTab = b.dataset.tab; render(); }); renderTab(); }
-function renderTab() { const m = $('#adm-main'); ({ content: tabContent, registration: tabReg, signups: tabSignups, members: tabMembers, posts: tabPosts, prize: tabPrize, activity: tabActivity })[S.adminTab](m); }
+function renderTab() { const m = $('#adm-main'); ({ content: tabContent, registration: tabReg, signups: tabSignups, members: tabMembers, posts: tabPosts, polls: tabPolls, lounge: tabLounge, prize: tabPrize, activity: tabActivity })[S.adminTab](m); }
 
 /* content editor */
 function getP(o, path) { return path.reduce((a, k) => a?.[k], o); }
@@ -592,6 +689,60 @@ async function tabPosts(m, editId) {
     if (p.image_path) await sb.storage.from('members-media').remove([p.image_path]); toast('Deleted'); tabPosts(m); });
 }
 
+/* polls */
+async function tabPolls(m) {
+  m.innerHTML = `<h2>Fan vote & polls</h2><p class="muted"><b>Fan Vote</b> polls show on the public Vote page. <b>After Dark</b> polls only show to members on the cheeky page. Each member gets one vote per poll.</p><div id="qe"></div><div class="sbar"><button class="btn sm" id="nq">+ New poll</button></div><div id="ql">Loading…</div>`;
+  const { data, error } = await sb.from('polls').select('*').order('kind').order('sort').order('created_at', { ascending: false });
+  if (error) { $('#ql').innerHTML = `<div class="msg err">${esc(error.message)}</div>`; return; }
+  const res = {}; await Promise.all(data.map(async p => { const { data: r } = await sb.rpc('poll_results', { p_poll: p.id }); res[p.id] = {}; (r || []).forEach(x => res[p.id][x.choice] = Number(x.votes)); }));
+  const editor = p => {
+    p = clone(p || { kind: 'vote', question: '', details: '', options: [{ label: '', image: '' }, { label: '', image: '' }], is_open: true, show_results: true, sort: 0 });
+    const draw = () => { $('#qe').innerHTML = `<div class="panel"><h3>${p.id ? 'Edit poll' : 'New poll'}</h3>
+     <div class="row2"><div class="fld"><label>Where it shows</label><select id="qk"><option value="vote" ${p.kind === 'vote' ? 'selected' : ''}>Fan Vote page (public)</option><option value="spicy" ${p.kind === 'spicy' ? 'selected' : ''}>After Dark (members only)</option></select><div class="hint">Pick this before adding photos. After Dark photos are stored privately.</div></div><div class="fld"><label>Order (lower shows first)</label><input id="qs" type="number" value="${+p.sort || 0}"></div></div>
+     <div class="fld"><label>Question</label><input id="qq" value="${esc(p.question)}" placeholder="e.g. Who’s your Fan Favourite?"></div><div class="fld"><label>Extra text (optional)</label><textarea id="qd" rows="2">${esc(p.details)}</textarea></div>
+     <div class="fld"><label>Choices (${p.options.length})</label>${p.options.map((o, i) => `<div class="item"><div class="imgf"><span class="qimg" data-qi="${i}"></span><input data-ql="${i}" value="${esc(o.label)}" placeholder="Choice ${i + 1}"><label class="btn sm" style="cursor:pointer">Photo<input type="file" accept="image/*" hidden data-qf="${i}"></label>${o.image ? `<button class="ibtn" data-qc="${i}">No photo</button>` : ''}<button class="ibtn del" data-qr="${i}" ${p.options.length > 2 ? '' : 'disabled'}>Delete</button></div></div>`).join('')}<button class="btn sm" id="qa">+ Add choice</button></div>
+     <label class="tog"><input type="checkbox" id="qo" ${p.is_open ? 'checked' : ''}> Open for voting</label><label class="tog"><input type="checkbox" id="qr" ${p.show_results ? 'checked' : ''}> Show results to members after they vote</label>
+     <button class="btn sm" id="qsave">Save poll</button> <button class="btn sm ghost" style="color:var(--p)" id="qcancel">Cancel</button></div>`;
+      const keep = () => { p.kind = $('#qk').value; p.sort = +$('#qs').value || 0; p.question = $('#qq').value; p.details = $('#qd').value; p.is_open = $('#qo').checked; p.show_results = $('#qr').checked; $$('[data-ql]').forEach(x => p.options[+x.dataset.ql].label = x.value); };
+      p.options.forEach(async (o, i) => { if (!o.image) return; let u = o.image; if (!/^https?:/.test(u)) { const { data: s } = await sb.storage.from('members-media').createSignedUrl(u, 600); u = s?.signedUrl || ''; } const el = $(`[data-qi="${i}"]`); if (el && u) el.innerHTML = `<img src="${esc(u)}" alt="">`; });
+      $('#qa').onclick = () => { keep(); p.options.push({ label: '', image: '' }); draw(); };
+      $$('[data-qr]').forEach(b => b.onclick = () => { keep(); p.options.splice(+b.dataset.qr, 1); draw(); });
+      $$('[data-qc]').forEach(b => b.onclick = () => { keep(); p.options[+b.dataset.qc].image = ''; draw(); });
+      $$('[data-qf]').forEach(f => f.onchange = async e => { keep(); const file = e.target.files[0]; if (!file) return; const u = await uploadPublic(file, p.kind === 'spicy' ? 'members-media' : 'site-media'); if (u) { p.options[+f.dataset.qf].image = u; draw(); } });
+      $('#qcancel').onclick = () => $('#qe').innerHTML = '';
+      $('#qsave').onclick = async () => { keep(); const options = p.options.map(o => ({ label: o.label.trim(), image: o.image || '' })).filter(o => o.label || o.image);
+        if (!p.question.trim()) return toast('Add a question first.', true); if (options.length < 2) return toast('Add at least two choices.', true);
+        if (p.id && res[p.id] && Object.keys(res[p.id]).length && options.length < (data.find(x => x.id === p.id).options || []).length && !window.confirm('This poll already has votes. Removing choices can mix up the results. Save anyway?')) return;
+        const row = { kind: p.kind, question: p.question.trim(), details: p.details, options, is_open: p.is_open, show_results: p.show_results, sort: p.sort };
+        const { error } = p.id ? await sb.from('polls').update(row).eq('id', p.id) : await sb.from('polls').insert(row);
+        if (error) return toast(error.message, true); toast('Poll saved'); tabPolls(m); };
+      $('#qe').scrollIntoView({ behavior: 'smooth' });
+    };
+    draw();
+  };
+  $('#nq').onclick = () => editor();
+  $('#ql').innerHTML = data.length ? data.map(p => { const r = res[p.id] || {}; const tot = Object.values(r).reduce((a, b) => a + b, 0);
+    return `<div class="panel"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:200px"><b>${esc(p.question)}</b> <span class="pill ${p.kind === 'spicy' ? 'admin' : 'subscriber'}">${p.kind === 'spicy' ? 'After Dark' : 'Fan Vote'}</span> <span class="pill user">${p.is_open ? 'Open' : 'Closed'}</span><div class="muted" style="font-size:13px">${tot} vote${tot === 1 ? '' : 's'}</div></div>
+     <button class="ibtn" data-qt="${p.id}">${p.is_open ? 'Close voting' : 'Reopen'}</button><button class="ibtn" data-qe="${p.id}">Edit</button><button class="ibtn" data-qz="${p.id}">Reset votes</button><button class="ibtn del" data-qd="${p.id}">Delete</button></div>
+     <div class="res">${(p.options || []).map((o, i) => { const pc = tot ? Math.round(100 * (r[i] || 0) / tot) : 0; return `<div class="rrow"><span>${esc(o.label || 'Choice ' + (i + 1))}</span><div class="rb"><i style="width:${pc}%"></i></div><b>${r[i] || 0}</b></div>`; }).join('')}</div></div>`; }).join('') : '<div class="empty">No polls yet. Press "New poll" to add one, for example "Who’s your Fan Favourite?" with each player as a choice.</div>';
+  $$('[data-qe]').forEach(b => b.onclick = () => editor(data.find(p => p.id == b.dataset.qe)));
+  $$('[data-qt]').forEach(b => b.onclick = async () => { const p = data.find(x => x.id == b.dataset.qt); const { error } = await sb.from('polls').update({ is_open: !p.is_open }).eq('id', p.id); if (error) return toast(error.message, true); tabPolls(m); });
+  $$('[data-qz]').forEach(b => b.onclick = async () => { if (!window.confirm('Clear every vote on this poll? Members will be able to vote again.')) return; const { error } = await sb.from('poll_votes').delete().eq('poll_id', b.dataset.qz); if (error) return toast(error.message, true); toast('Votes cleared'); tabPolls(m); });
+  $$('[data-qd]').forEach(b => b.onclick = async () => { if (!window.confirm('Delete this poll and its votes?')) return; const { error } = await sb.from('polls').delete().eq('id', b.dataset.qd); if (error) return toast(error.message, true); toast('Deleted'); tabPolls(m); });
+}
+async function tabLounge(m) {
+  m.innerHTML = '<h2>After Dark page</h2><p class="muted">Loading…</p>';
+  const { data, error } = await sb.from('members_content').select('data').eq('id', 'lounge').maybeSingle();
+  if (error) { m.innerHTML += `<div class="msg err">${esc(error.message)}</div>`; return; }
+  const L = { ...LOUNGE, ...(data?.data || {}) }; const F = [['title', 'Page name (also the members menu label)'], ['eyebrow', 'Small heading'], ['intro', 'Intro', 1], ['warning', '21+ warning shown before entering', 1], ['wheel_title', 'Dare wheel title'], ['wheel_button', 'Spin button text'], ['polls_title', 'Polls heading'], ['polls_empty', 'Text when there are no polls']];
+  m.innerHTML = `<h2>After Dark page</h2><p class="muted">The cheeky, members-only page. Only approved members can see it, after confirming they’re 21+. Add its polls in the “Fan vote & polls” tab and pick “After Dark”.</p><div class="panel">
+   ${F.map(([k, l, ta]) => `<div class="fld"><label>${esc(l)}</label>${ta ? `<textarea rows="2" data-lk="${k}">${esc(L[k])}</textarea>` : `<input data-lk="${k}" value="${esc(L[k])}">`}</div>`).join('')}
+   <div class="fld"><label>Dares on the wheel (one per line, 2 to 16 work best)</label><textarea rows="9" id="ldares">${esc((L.dares || []).join('\n'))}</textarea></div>
+   <button class="btn sm" id="lsave">Save changes</button> <a class="btn sm ghost" style="color:var(--p)" href="#lounge">View page</a></div>`;
+  $('#lsave').onclick = async () => { const d = {}; $$('[data-lk]').forEach(x => d[x.dataset.lk] = x.value); d.dares = $('#ldares').value.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 24);
+    const { error } = await sb.from('members_content').upsert({ id: 'lounge', data: d }); if (error) return toast('Could not save: ' + error.message, true); S.lounge = { ...LOUNGE, ...d }; toast('Saved'); };
+}
+
 /* prize pool */
 async function tabPrize(m) {
   await loadPublic(); const p = clone(S.prize || { season: 'Season 01', current_amount: 0, target_amount: 10000, currency: 'SGD' }); let items = clone(S.prizeItems); const removed = [];
@@ -633,6 +784,9 @@ async function runChecks() {
   const anon = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { auth: { persistSession: false, storageKey: 'bp-check' } });
   const c = await anon.from('interest').select('id').limit(1); add(!!c.error || (c.data || []).length === 0, 'Public cannot read sign-ups', 'Re-run 0002_registration_interest.sql.');
   const d = await anon.from('members_posts').select('id').limit(1); add(!!d.error || (d.data || []).length === 0, 'Public cannot read members content', 'Re-run 0003_site_content_and_members.sql.');
+  const f = await sb.from('polls').select('id').limit(1); add(!f.error, 'Voting tables (0004) installed', f.error?.message);
+  const g = await anon.from('members_content').select('id').limit(1); add(!!g.error || (g.data || []).length === 0, 'Public cannot read After Dark content', 'Re-run 0004_polls_and_lounge.sql.');
+  const h = await anon.rpc('cast_vote', { p_poll: 1, p_choice: 0 }); add(!!h.error, 'Public cannot vote without an account', 'Re-run 0004_polls_and_lounge.sql.');
   const e = await anon.rpc('submit_interest', { p_name: 'Check', p_email: 'check@example.com', p_mobile: null, p_dob: new Date().toISOString().slice(0, 10), p_nationality: null, p_residence: null, p_instagram: null, p_tiktok: null, p_consent: true });
   add(!!e.error && /under_age|registrations_closed/.test(e.error.message), 'Server refuses under-age sign-ups', e.error?.message || 'An under-age test was accepted!');
   add(isAdmin() ? true : 'warn', S.session ? `Signed in as ${S.session.user.email}${isAdmin() ? ' (admin)' : ' (not admin)'}` : 'Not signed in', 'Sign in as the owner to use the admin.');
