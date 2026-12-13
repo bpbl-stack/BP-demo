@@ -245,6 +245,11 @@ function bindEditor() {
   const ZB = () => S.content.prize.boxes = S.content.prize.boxes || [];
   $$('[data-zadd]').forEach(b => b.onclick = () => { S.hist.push(snap()); ZB().push({ label: 'New prize', amount: 'SGD 0', note: '' }); changed(); });
   $$('[data-zdel]').forEach(b => b.onclick = e => { e.stopPropagation(); const i = +b.dataset.zdel; if (!window.confirm(`Remove ${ZB()[i].label || 'this box'}?`)) return; S.hist.push(snap()); ZB().splice(i, 1); changed(); });
+  const CF = () => S.reg.content.custom = S.reg.content.custom || []; const cfChanged = () => { S.regDirty = true; changed(); };
+  $$('[data-cfadd]').forEach(b => b.onclick = e => { e.preventDefault(); cfModal(null); });
+  $$('[data-cfed]').forEach(b => b.onclick = e => { e.preventDefault(); cfModal(+b.dataset.cfed); });
+  $$('[data-cfdel]').forEach(b => b.onclick = e => { e.preventDefault(); const i = +b.dataset.cfdel; if (!window.confirm(`Remove the question "${CF()[i].label}"?`)) return; S.hist.push(snap()); CF().splice(i, 1); cfChanged(); });
+  $$('[data-cfmv]').forEach(b => b.onclick = e => { e.preventDefault(); const i = +b.dataset.i, j = i + +b.dataset.cfmv, l = CF(); if (j < 0 || j >= l.length) return; S.hist.push(snap()); [l[i], l[j]] = [l[j], l[i]]; cfChanged(); });
   const PL = () => S.content.players.items = S.content.players.items || [];
   const changed = () => { S.dirty = true; render(); };
   const pick = (accept, cb) => { const f = document.createElement('input'); f.type = 'file'; f.accept = accept; f.onchange = async () => { const file = f.files[0]; if (!file) return; const url = await uploadPublic(file); if (url) cb(url); }; f.click(); };
@@ -296,6 +301,36 @@ function notConfigured() {
 }
 
 /* ---------- landing ---------- */
+const CF_TYPES = [['text', 'Short answer'], ['textarea', 'Long answer'], ['email', 'Email'], ['tel', 'Phone number'], ['number', 'Number'], ['date', 'Date'], ['select', 'Pick one from a list'], ['checkbox', 'Tick box (yes or no)']];
+function customFields(c) {
+  const list = c.custom || []; const ed = ED();
+  const one = (q, i) => { const id = `x-${i}`, req = q.required ? 'required' : '', star = q.required ? ' *' : '';
+    let inp;
+    if (q.type === 'checkbox') inp = `<label class="chk" style="margin:0"><input type="checkbox" name="x_${i}" ${req}> ${esc(q.label)}${star}</label>`;
+    else if (q.type === 'select') inp = `<label for="${id}">${esc(q.label)}${star}</label><select id="${id}" name="x_${i}" ${req}><option value="">Choose…</option>${(q.options || []).map(o => `<option>${esc(o)}</option>`).join('')}</select>`;
+    else if (q.type === 'textarea') inp = `<label for="${id}">${esc(q.label)}${star}</label><textarea id="${id}" name="x_${i}" rows="3" maxlength="1000" ${req}></textarea>`;
+    else inp = `<label for="${id}">${esc(q.label)}${star}</label><input id="${id}" name="x_${i}" type="${esc(q.type || 'text')}" maxlength="1000" ${req}>`;
+    const tools = ed ? `<span class="cf-tools"><button type="button" data-cfmv="-1" data-i="${i}" ${i ? '' : 'disabled'} aria-label="Move up">↑</button><button type="button" data-cfmv="1" data-i="${i}" ${i < list.length - 1 ? '' : 'disabled'} aria-label="Move down">↓</button><button type="button" data-cfed="${i}">✏️ Change</button><button type="button" class="del" data-cfdel="${i}" aria-label="Remove">✕</button></span>` : '';
+    return `<div class="fld ${ed ? 'cf-edit' : ''}">${tools}${inp}</div>`; };
+  return list.map(one).join('') + (ed ? `<button type="button" class="btn gold cf-add" data-cfadd>＋ Add a question to this form</button>` : '');
+}
+function cfModal(i) {
+  const list = S.reg.content.custom = S.reg.content.custom || []; const q = i == null ? { label: '', type: 'text', required: false, options: [] } : list[i];
+  modal(`<h3 class="h" style="font-size:28px;color:var(--p);margin-bottom:12px">${i == null ? 'Add a question' : 'Change this question'}</h3>
+  <div class="fld"><label>What should the question say?</label><input id="cf-l" maxlength="120" value="${esc(q.label)}" placeholder="e.g. What's your shirt size?"></div>
+  <div class="fld"><label>What kind of answer?</label><select id="cf-t">${CF_TYPES.map(([v, l]) => `<option value="${v}" ${v === q.type ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+  <div class="fld" id="cf-ow" ${q.type === 'select' ? '' : 'hidden'}><label>The choices (one per line)</label><textarea id="cf-o" rows="4">${esc((q.options || []).join('\n'))}</textarea></div>
+  <label class="chk"><input type="checkbox" id="cf-r" ${q.required ? 'checked' : ''}> People must answer this</label>
+  <div style="display:flex;gap:10px;margin-top:14px"><button type="button" class="btn gold" id="cf-ok">${i == null ? '＋ Add it' : '✔ Done'}</button><button type="button" class="btn ghost" data-close>Cancel</button></div>`);
+  $('#cf-t').onchange = () => { $('#cf-ow').hidden = $('#cf-t').value !== 'select'; };
+  $('#cf-ok').onclick = () => { const label = $('#cf-l').value.trim(); if (!label) return toast('Please type the question first.', true);
+    const type = $('#cf-t').value, options = $('#cf-o').value.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 40);
+    if (type === 'select' && !options.length) return toast('Please add at least one choice.', true);
+    if (list.some((o, n) => n !== i && o.label.toLowerCase() === label.toLowerCase())) return toast('You already have a question with that wording.', true);
+    if (i == null && list.length >= 25) return toast('That is the most questions a form can have.', true);
+    S.hist.push(snap()); const nq = { label, type, required: $('#cf-r').checked, options: type === 'select' ? options : [] };
+    if (i == null) list.push(nq); else list[i] = nq; S.regDirty = true; S.dirty = true; closeModal(); render(); toast(i == null ? 'Question added. Press Save to make it live.' : 'Updated. Press Save to make it live.'); };
+}
 function landingPage() {
   const L = S.content.landing, R = S.reg, c = R.content, f = c.fields;
   const fld = (k, type, extra = '') => f[k]?.on === false ? '' : `<div class="fld"><label for="f-${k}">${esc(f[k]?.label || k)}${f[k]?.required ? ' *' : ''}</label><input id="f-${k}" name="${k}" type="${type}" ${f[k]?.required ? 'required' : ''} ${extra}></div>`;
@@ -312,6 +347,7 @@ function landingPage() {
    <div class="row2">${fld('mobile', 'tel', 'autocomplete="tel" maxlength="40"')}${fld('dob', 'date', `max="${new Date().toISOString().slice(0, 10)}"`)}</div>
    <div class="row2">${fld('nationality', 'text', 'maxlength="80"')}${fld('residence', 'text', 'maxlength="80"')}</div>
    <div class="row2">${fld('instagram', 'text', 'placeholder="@yourhandle" maxlength="31"')}${fld('tiktok', 'text', 'placeholder="@yourhandle" maxlength="31"')}</div>
+   ${customFields(c)}
    <label class="chk"><input type="checkbox" name="age" required> I confirm I am ${esc(R.min_age)} or older.</label>
    <label class="chk"><input type="checkbox" name="consent" required> ${esc(c.consent)}</label>
    <div id="reg-msg"></div><button class="btn" style="width:100%;margin-top:6px" type="submit">${esc(c.button)}</button></form>`
@@ -332,11 +368,14 @@ function bindLanding() {
     const dob = new Date(d.dob), now = new Date(); let age = now.getFullYear() - dob.getFullYear(); if (now < new Date(now.getFullYear(), dob.getMonth(), dob.getDate())) age--;
     if (age < S.reg.min_age) return err(`Sorry, you must be ${S.reg.min_age} or older to take part.`);
     if (!d.age) return err('Please confirm your age.'); if (!d.consent) return err('Please tick the consent box.');
+    const extra = {}; for (const [i, q] of (S.reg.content.custom || []).entries()) { const v = q.type === 'checkbox' ? (d['x_' + i] ? 'Yes' : 'No') : String(d['x_' + i] || '').trim();
+      if (q.required && (q.type === 'checkbox' ? v !== 'Yes' : !v)) return err(q.type === 'checkbox' ? `Please tick: ${q.label}` : `Please answer: ${q.label}`);
+      if (q.type === 'email' && v && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) return err(`Please check: ${q.label}`); extra[q.label.slice(0, 120)] = v.slice(0, 1000); }
     const btn = form.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'Sending…';
     const { data, error } = await sb.rpc('submit_interest', { p_name: d.name || '', p_email: (d.email || '').toLowerCase().trim(), p_mobile: d.mobile || null, p_dob: d.dob,
-      p_nationality: d.nationality || null, p_residence: d.residence || null, p_instagram: ig || null, p_tiktok: tt || null, p_consent: true });
+      p_nationality: d.nationality || null, p_residence: d.residence || null, p_instagram: ig || null, p_tiktok: tt || null, p_consent: true, p_extra: extra });
     btn.disabled = false; btn.textContent = S.reg.content.button;
-    if (error) { const m = error.message || ''; const map = { under_age: `Sorry, you must be ${S.reg.min_age} or older.`, registrations_closed: 'Registrations have closed.', invalid_email: 'Please check your email.', invalid_instagram: 'Please check your Instagram handle.', invalid_tiktok: 'Please check your TikTok handle.' };
+    if (error) { const m = error.message || ''; const map = { under_age: `Sorry, you must be ${S.reg.min_age} or older.`, registrations_closed: 'Registrations have closed.', invalid_email: 'Please check your email.', invalid_instagram: 'Please check your Instagram handle.', invalid_tiktok: 'Please check your TikTok handle.', invalid_extra: 'One of your answers is too long.' };
       return err(Object.entries(map).find(([k]) => m.includes(k))?.[1] || 'Something went wrong. Please try again.'); }
     const L = S.content.landing;
     $('#form-box').innerHTML = `<div class="done"><div class="big">${data === 'duplicate' ? '👋' : '🎉'}</div><h3>${data === 'duplicate' ? 'Already registered' : 'You’re in!'}</h3><p>${esc(data === 'duplicate' ? L.duplicate : L.success)}</p></div>`;
@@ -725,12 +764,13 @@ async function tabSignups(m) {
   if (error) { $('#list').innerHTML = `<div class="msg err">${esc(error.message)}</div>`; return; }
   const age = d => { const b = new Date(d), n = new Date(); let a = n.getFullYear() - b.getFullYear(); if (n < new Date(n.getFullYear(), b.getMonth(), b.getDate())) a--; return a; };
   const draw = () => { const q = $('#q').value.toLowerCase(), st = $('#qs').value;
-    const rows = data.filter(r => (!st || r.status === st) && (!q || [r.full_name, r.email, r.instagram, r.tiktok, r.residence, r.nationality].join(' ').toLowerCase().includes(q)));
+    const rows = data.filter(r => (!st || r.status === st) && (!q || [r.full_name, r.email, r.instagram, r.tiktok, r.residence, r.nationality, ...Object.values(r.extra || {})].join(' ').toLowerCase().includes(q)));
     $('#cnt').textContent = `${rows.length} of ${data.length}`;
-    $('#list').innerHTML = rows.length ? `<table class="t"><tr><th>Name</th><th>Contact</th><th>Age / From</th><th>Socials</th><th>Status & notes</th><th></th></tr>${rows.map(r => `<tr>
+    $('#list').innerHTML = rows.length ? `<table class="t"><tr><th>Name</th><th>Contact</th><th>Age / From</th><th>Socials</th><th>Answers</th><th>Status & notes</th><th></th></tr>${rows.map(r => `<tr>
      <td><b>${esc(r.full_name)}</b><div class="muted">${esc(fmtDate(r.created_at))}</div></td><td><a href="mailto:${esc(r.email)}">${esc(r.email)}</a><div>${esc(r.mobile || '')}</div></td>
      <td>${age(r.date_of_birth)}<div class="muted">${esc([r.nationality, r.residence].filter(Boolean).join(' / '))}</div></td>
      <td>${r.instagram ? `<a href="https://instagram.com/${esc(r.instagram)}" target="_blank" rel="noopener">IG @${esc(r.instagram)}</a><br>` : ''}${r.tiktok ? `<a href="https://tiktok.com/@${esc(r.tiktok)}" target="_blank" rel="noopener">TT @${esc(r.tiktok)}</a>` : ''}</td>
+     <td class="ans">${Object.entries(r.extra || {}).filter(([, v]) => v !== '').map(([k, v]) => `<div><span class="muted">${esc(k)}:</span> ${esc(v)}</div>`).join('') || '<span class="muted">—</span>'}</td>
      <td><select data-st="${r.id}">${['new', 'contacted', 'shortlisted', 'rejected'].map(s => `<option ${s === r.status ? 'selected' : ''}>${s}</option>`).join('')}</select><textarea data-nt="${r.id}" rows="1" placeholder="Notes" style="width:100%;margin-top:4px;font-size:12px">${esc(r.notes || '')}</textarea></td>
      <td><button class="ibtn del" data-del="${r.id}">Delete</button></td></tr>`).join('')}</table>` : '<p class="muted">No sign-ups yet.</p>';
     $$('[data-st]').forEach(s => s.onchange = async () => { const { error } = await sb.from('interest').update({ status: s.value }).eq('id', s.dataset.st); if (!error) data.find(r => r.id == s.dataset.st).status = s.value; toast(error ? error.message : 'Status updated', !!error); });
@@ -740,7 +780,9 @@ async function tabSignups(m) {
   };
   $('#q').oninput = draw; $('#qs').onchange = draw; draw();
   $('#csv').onclick = () => { const cols = ['created_at', 'full_name', 'email', 'mobile', 'date_of_birth', 'nationality', 'residence', 'instagram', 'tiktok', 'status', 'notes'];
-    const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`; const csv = [cols.join(','), ...data.map(r => cols.map(c => q(r[c])).join(','))].join('\n');
+    const xk = [...new Set([...(S.reg.content.custom || []).map(c => c.label), ...data.flatMap(r => Object.keys(r.extra || {}))])];
+    const q = v => { let t = String(v ?? ''); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return `"${t.replace(/"/g, '""')}"`; };
+    const csv = [[...cols, ...xk].map(q).join(','), ...data.map(r => [...cols.map(c => q(r[c])), ...xk.map(k => q((r.extra || {})[k]))].join(','))].join('\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `bp-signups-${new Date().toISOString().slice(0, 10)}.csv`; a.click(); };
 }
 
