@@ -27,7 +27,7 @@ const DEFAULTS = {
     { icon: '🏆', title: 'Prizes', text: 'Cash for the champion plus individual awards.' } ] },
   prize: { on: true, nav: 'Prizes', eyebrow: 'Prize pool', title: 'What’s at stake', text: 'The pool grows as the season goes on.', boxes: [{ label: '1st place', amount: 'SGD 5,000', note: '' }, { label: '2nd place', amount: 'SGD 2,500', note: '' }, { label: '3rd place', amount: 'SGD 1,000', note: '' }, { label: 'MVP', amount: 'SGD 500', note: '' }, { label: 'Fan favourite', amount: 'SGD 500', note: '' }] },
   players: { on: true, nav: 'Players', eyebrow: 'The line-up', title: 'The players', intro: '', empty: 'Players will be revealed soon. Stay tuned.', items: [] },
-  schedule: { on: true, nav: 'Content', eyebrow: 'Latest', title: 'Content', empty: 'New posts and episodes are coming soon.', items: [] },
+  schedule: { on: true, nav: 'Content', eyebrow: 'Latest', title: 'Content', empty: 'New posts and episodes are coming soon.', ig_feed: '', ig_count: 6, items: [] },
   watch: { on: true, nav: 'Episodes', eyebrow: 'Watch the show', title: 'Episodes', intro: 'Matches, behind the scenes and interviews.', empty: 'Episodes drop soon. Join the Members\u2019 Club to be first to watch.', items: [] },
   gallery: { on: false, nav: 'Gallery', eyebrow: 'Behind the scenes', title: 'Gallery', items: [] },
   sponsors: { on: false, nav: 'Partners', eyebrow: 'Partners', title: 'Our partners', items: [] },
@@ -266,6 +266,7 @@ function bindEditor() {
   $$('[data-cfed]').forEach(b => b.onclick = e => { e.preventDefault(); cfModal(+b.dataset.cfed); });
   $$('[data-cfdel]').forEach(b => b.onclick = e => { e.preventDefault(); const i = +b.dataset.cfdel; if (!window.confirm(`Remove the question "${CF()[i].label}"?`)) return; S.hist.push(snap()); CF().splice(i, 1); cfChanged(); });
   $$('[data-cfmv]').forEach(b => b.onclick = e => { e.preventDefault(); const i = +b.dataset.i, j = i + +b.dataset.cfmv, l = CF(); if (j < 0 || j >= l.length) return; S.hist.push(snap()); [l[i], l[j]] = [l[j], l[i]]; cfChanged(); });
+  $$('[data-igset]').forEach(b => b.onclick = e => { e.preventDefault(); igModal(); });
   const PL = () => S.content.players.items = S.content.players.items || [];
   const changed = () => { S.dirty = true; render(); };
   const pick = (accept, cb) => { const f = document.createElement('input'); f.type = 'file'; f.accept = accept; f.onchange = async () => { const file = f.files[0]; if (!file) return; const url = await uploadPublic(file); if (url) cb(url); }; f.click(); };
@@ -461,8 +462,13 @@ function schedule(x, k) {
       <div class="c-body"><h3>${E([k, 'items', i, 'title'], c.title)}</h3>${c.text || ed ? `<p class="pre">${E([k, 'items', i, 'text'], c.text)}</p>` : ''}</div>
       ${ed ? `<div class="ptools"><button type="button" data-cm="image" data-i="${i}">🖼 ${vid ? 'Cover image' : 'Photo'}</button>${vid ? `<button type="button" data-cm="video" data-i="${i}">🎬 Video link</button>` : ''}${c.image ? `<button type="button" data-cm="clear" data-i="${i}">✖ Remove image</button>` : ''}
         <span class="prow"><button type="button" data-cmv="-1" data-i="${i}" ${i ? '' : 'disabled'} aria-label="Move earlier">←</button><button type="button" data-cmv="1" data-i="${i}" ${i < it.length - 1 ? '' : 'disabled'} aria-label="Move later">→</button><button type="button" class="del" data-cdel="${i}">🗑 Delete</button></span></div>` : ''}</${tag}>`; };
-  const adds = ed ? `<div class="c-adds"><button type="button" class="btn gold" data-cadd="video">＋ Add an episode</button><button type="button" class="btn" data-cadd="post">＋ Add a text post</button></div>` : '';
-  return sec(k, 'alt', `${head(x, false, k)}${adds}${it.length ? `<div class="cgrid">${it.map(card).join('')}</div>` : `<div class="empty">${E([k, 'empty'], x.empty)}</div>`}`);
+  const adds = ed ? `<div class="c-adds"><button type="button" class="btn gold" data-cadd="video">＋ Add an episode</button><button type="button" class="btn" data-cadd="post">＋ Add a text post</button><button type="button" class="btn ig-btn" data-igset>📸 ${x.ig_feed ? 'Instagram is connected' : 'Connect Instagram'}</button></div>` : '';
+  const ig = !ed && x.ig_feed ? (S.igPosts || []).slice(0, Math.max(1, Math.min(+x.ig_count || 6, 24))) : [];
+  const igCard = (g, i) => { const th = safeUrl(g.sizes?.medium?.mediaUrl || g.thumbnailUrl || g.mediaUrl || ''); const v = g.mediaType === 'VIDEO';
+    return `<button class="citem ig-p ${v ? 'vid-p' : 'txt-p'}" data-igpost="${i}"><div class="c-media">${th ? `<img src="${esc(th)}" alt="${esc(g.altText || '')}" loading="lazy">` : '<div class="c-ph">📸</div>'}${v ? '<span class="c-play">▶</span>' : ''}<span class="c-kind">Instagram</span></div>
+      <div class="c-body">${g.prunedCaption || g.caption ? `<p class="pre ig-cap">${esc((g.prunedCaption || g.caption).slice(0, 160))}</p>` : ''}<small class="muted">${esc(new Date(g.timestamp).toLocaleDateString('en-SG', { day: 'numeric', month: 'short', year: 'numeric' }))}</small></div></button>`; };
+  const all = ig.map(igCard).concat(it.map(card));
+  return sec(k, 'alt', `${head(x, false, k)}${adds}${all.length ? `<div class="cgrid">${all.join('')}</div>` : `<div class="empty">${E([k, 'empty'], x.empty)}</div>`}`);
 }
 function watch(x, k) {
   const it = x.items || []; const cats = [...new Set(it.map(v => (v.category || '').trim()).filter(Boolean))];
@@ -492,6 +498,11 @@ function bindMainInteractions() {
     modal(`<div class="grid2" style="gap:24px;align-items:start">${p.video ? `<div>${embedHtml(p.video)}</div>` : p.photo ? `<img class="img-r" style="aspect-ratio:3/4" src="${esc(safeUrl(p.photo))}" alt="">` : ''}<div><span class="eyebrow">${esc(p.tagline || '')}</span><h2 style="color:var(--p)">${esc(p.name)}</h2>
     ${p.country ? `<p class="muted">${esc(p.country)}</p>` : ''}<p class="pre">${esc(p.bio || '')}</p>${ig ? `<a class="btn" href="https://instagram.com/${esc(ig)}" target="_blank" rel="noopener">@${esc(ig)} on Instagram</a>` : ''}</div></div>`); });
   $$('[data-vid]').forEach(b => b.onclick = () => { const v = C.watch.items[+b.dataset.vid]; track('play', 'Episode: ' + (v.title || 'untitled')); modal(`<h3 class="h" style="font-size:26px;color:var(--p);margin-bottom:12px">${esc(v.title)}</h3>${embedHtml(v.url)}${v.description ? `<p class="pre">${esc(v.description)}</p>` : ''}`); });
+  if (C.schedule.ig_feed && !S.igLoading && !S.igPosts && !ED()) loadIg(C.schedule.ig_feed);
+  $$('[data-igpost]').forEach(b => b.onclick = () => { const g = (S.igPosts || [])[+b.dataset.igpost]; if (!g) return; const v = g.mediaType === 'VIDEO'; if (v) track('play', 'Instagram: ' + (g.prunedCaption || g.caption || 'video').slice(0, 60));
+    const big = safeUrl(g.sizes?.large?.mediaUrl || g.mediaUrl || g.thumbnailUrl || '');
+    modal(`${v && g.mediaUrl ? `<video src="${esc(safeUrl(g.mediaUrl))}" ${g.thumbnailUrl ? `poster="${esc(safeUrl(g.thumbnailUrl))}"` : ''} controls autoplay playsinline style="width:100%;max-height:70vh;border-radius:14px;background:#000"></video>` : big ? `<img src="${esc(big)}" alt="${esc(g.altText || '')}" style="width:100%;max-height:70vh;object-fit:contain;border-radius:14px">` : ''}
+      ${g.caption ? `<p class="pre" style="margin:14px 0">${esc(g.caption)}</p>` : ''}<a class="btn" href="${esc(safeUrl(g.permalink))}" target="_blank" rel="noopener">View on Instagram</a>`); });
   $$('[data-citem]').forEach(b => b.onclick = () => { const c = C.schedule.items[+b.dataset.citem]; const im = cImg(c); if (c.kind === 'video') track('play', 'Content: ' + (c.title || 'untitled'));
     modal(`${c.kind === 'video' && c.video ? embedHtml(c.video) : im ? `<img src="${esc(im)}" style="border-radius:14px;width:100%;max-height:60vh;object-fit:cover" alt="">` : ''}<h3 class="h" style="font-size:30px;color:var(--p);margin:18px 0 8px">${esc(c.title)}</h3>${c.text ? `<p class="pre" style="font-size:16px;line-height:1.7">${esc(c.text)}</p>` : ''}`); });
   $$('[data-gal]').forEach(b => b.onclick = () => { const g = C.gallery.items[+b.dataset.gal]; modal(`<img src="${esc(safeUrl(g.image))}" style="border-radius:12px;margin:0 auto" alt="">${g.caption ? `<p class="center">${esc(g.caption)}</p>` : ''}`); });
@@ -684,7 +695,7 @@ const SCHEMA = {
   prize: { label: 'Prize section', fields: [SHOW, NAV, EB, TI, TA('text', 'Text'), LIST('boxes', 'Prize boxes (shown in one row)', [T('label', 'Name, e.g. 1st place'), T('amount', 'Prize, e.g. SGD 5,000'), T('note', 'Small note (optional)')], 'label')] },
   players: { label: 'Players', fields: [SHOW, NAV, EB, TI, TA('intro', 'Intro'), T('empty', 'Text when no players yet'),
     LIST('items', 'Players', [T('name', 'Name'), T('tagline', 'Tagline'), IMG('photo', 'Photo'), { key: 'video', type: 'video', label: 'Video (upload, or paste a YouTube, Instagram, TikTok or Vimeo link)' }, T('country', 'Country'), T('instagram', 'Instagram handle'), TA('bio', 'Bio')], 'name')] },
-  schedule: { label: 'Content (episodes and posts)', fields: [SHOW, NAV, EB, TI, T('empty', 'Text when empty'), LIST('items', 'Posts', [{ key: 'kind', type: 'select', label: 'Type', options: ['video', 'post'] }, T('title', 'Title'), TA('text', 'Text'), IMG('image', 'Cover image or photo'), { key: 'video', type: 'video', label: 'Video link (for video posts)' }], 'title')] },
+  schedule: { label: 'Content (episodes and posts)', fields: [SHOW, NAV, EB, TI, T('empty', 'Text when empty'), T('ig_feed', 'Instagram auto-feed link (from behold.so)'), T('ig_count', 'How many Instagram posts to show'), LIST('items', 'Posts', [{ key: 'kind', type: 'select', label: 'Type', options: ['video', 'post'] }, T('title', 'Title'), TA('text', 'Text'), IMG('image', 'Cover image or photo'), { key: 'video', type: 'video', label: 'Video link (for video posts)' }], 'title')] },
   watch: { label: 'Episodes', fields: [SHOW, NAV, EB, TI, TA('intro', 'Intro'), T('empty', 'Text when empty'), LIST('items', 'Episodes (the first one is shown big)', [T('title', 'Title'), T('category', 'Category (e.g. Matches, Behind the scenes)'), T('url', 'YouTube, Vimeo or .mp4 link'), IMG('thumbnail', 'Thumbnail (optional, YouTube is automatic)'), TA('description', 'Description')], 'title')] },
   gallery: { label: 'Gallery', fields: [SHOW, NAV, EB, TI, LIST('items', 'Photos', [IMG('image', 'Photo'), T('caption', 'Caption')], 'caption')] },
   sponsors: { label: 'Partners', fields: [SHOW, NAV, EB, TI, LIST('items', 'Partners', [T('name', 'Name'), IMG('logo', 'Logo'), T('url', 'Website')], 'name')] },
@@ -709,6 +720,32 @@ function adminPage() {
 }
 function bindAdmin() { $$('[data-tab]').forEach(b => b.onclick = () => { if (S.dirty && !window.confirm('You have unsaved changes. Leave without saving?')) return; S.dirty = false; S.draft = clone(S.content); S.adminTab = b.dataset.tab; render(); }); renderTab(); }
 function renderTab() { const m = $('#adm-main'); ({ stats: tabStats, content: tabContent, registration: tabReg, signups: tabSignups, members: tabMembers, posts: tabPosts, polls: tabPolls, lounge: tabLounge, prize: tabPrize, activity: tabActivity })[S.adminTab](m); }
+
+/* Instagram auto-feed (Behold JSON feed: Behold keeps the Instagram connection and token) */
+async function loadIg(url) {
+  if (!/^https:\/\/feeds\.behold\.so\/[A-Za-z0-9_-]+\/?$/.test(url)) return; S.igLoading = true;
+  try { const c = JSON.parse(sessionStorage.getItem('bp_ig') || 'null'); if (c && c.url === url && Date.now() - c.t < 10 * 60 * 1000) { S.igPosts = c.posts; S.igLoading = false; if (route() === 'home') render(); return; } } catch (e) {}
+  try { const r = await fetch(url); const j = await r.json(); S.igPosts = (Array.isArray(j) ? j : j.posts || []).filter(g => g && g.permalink);
+    sessionStorage.setItem('bp_ig', JSON.stringify({ url, t: Date.now(), posts: S.igPosts })); } catch (e) { S.igPosts = []; }
+  S.igLoading = false; if (route() === 'home' && !S.editing) render();
+}
+function igModal() {
+  const x = S.content.schedule;
+  modal(`<h3 class="h" style="font-size:28px;color:var(--p);margin-bottom:6px">📸 Connect Instagram</h3>
+   <p class="muted" style="margin-bottom:12px">New Instagram posts then appear in Content by themselves. You only do this once.</p>
+   <ol class="ig-steps"><li>Go to <a href="https://behold.so" target="_blank" rel="noopener"><b>behold.so</b></a> and sign up (free).</li>
+   <li>Press <b>Connect Instagram</b> and log in to your Instagram.</li>
+   <li>Press <b>Add feed</b>, then choose <b>JSON</b>.</li>
+   <li>Copy the feed link (it starts with <b>https://feeds.behold.so/</b>) and paste it here.</li></ol>
+   <div class="fld"><label>Feed link</label><input id="ig-url" value="${esc(x.ig_feed || '')}" placeholder="https://feeds.behold.so/..."></div>
+   <div class="fld"><label>How many Instagram posts to show</label><select id="ig-n">${[3, 6, 9, 12].map(n => `<option ${n === (+x.ig_count || 6) ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+   <div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="btn gold" id="ig-ok">✔ Done</button>${x.ig_feed ? '<button type="button" class="btn ghost" id="ig-off">Disconnect</button>' : ''}<button type="button" class="btn ghost" data-close>Cancel</button></div>
+   <p class="muted" style="font-size:12px;margin-top:12px">Behold’s free plan shows your latest 6 posts and checks for new ones once a day. Their $10 a month plan checks every hour and shows more.</p>`);
+  const setIt = (u, n) => { S.hist.push(snap()); x.ig_feed = u; x.ig_count = n; S.igPosts = null; sessionStorage.removeItem('bp_ig'); S.dirty = true; closeModal(); render(); };
+  $('#ig-ok').onclick = () => { const u = $('#ig-url').value.trim(); if (u && !/^https:\/\/feeds\.behold\.so\/[A-Za-z0-9_-]+\/?$/.test(u)) return toast('That link doesn’t look right. It should start with https://feeds.behold.so/', true);
+    setIt(u, +$('#ig-n').value); toast(u ? 'Connected! Press Save to make it live.' : 'Saved.'); };
+  const off = $('#ig-off'); if (off) off.onclick = () => { setIt('', 6); toast('Disconnected. Press Save to make it live.'); };
+}
 
 /* analytics */
 const PAGE_NAMES = { home: 'Home page', members: 'Members area', join: 'Join page', account: 'Sign in page', vote: 'Fan vote', lounge: 'After Dark', privacy: 'Privacy page', reset: 'Password reset', check: 'Self-test' };
