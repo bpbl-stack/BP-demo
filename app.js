@@ -97,7 +97,9 @@ function embedHtml(u) {
   u = safeUrl(u); if (!u) return ''; const y = ytId(u);
   if (y) return `<div class="embed"><iframe src="https://www.youtube-nocookie.com/embed/${y}?autoplay=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>`;
   const v = u.match(/vimeo\.com\/(\d+)/); if (v) return `<div class="embed"><iframe src="https://player.vimeo.com/video/${v[1]}?autoplay=1" allow="autoplay; fullscreen" allowfullscreen></iframe></div>`;
-  if (/\.(mp4|webm|mov)(\?|$)/i.test(u)) return `<div class="embed"><video src="${esc(u)}" controls autoplay playsinline></video></div>`;
+  const ig = u.match(/instagram\.com\/(?:p|reel|reels|tv)\/([\w-]+)/); if (ig) return `<div class="embed tall"><iframe src="https://www.instagram.com/p/${ig[1]}/embed" allowfullscreen scrolling="no"></iframe></div>`;
+  const tt = u.match(/tiktok\.com\/.*video\/(\d+)/); if (tt) return `<div class="embed tall"><iframe src="https://www.tiktok.com/embed/v2/${tt[1]}" allowfullscreen></iframe></div>`;
+  if (/\.(mp4|webm|mov|m4v)(\?|$)/i.test(u)) return `<div class="embed"><video src="${esc(u)}" controls autoplay playsinline></video></div>`;
   return `<p><a class="btn" href="${esc(u)}" target="_blank" rel="noopener">Open video ↗</a></p>`;
 }
 function thumbOf(item) { if (item.thumbnail) return item.thumbnail; const y = ytId(item.url); return y ? `https://i.ytimg.com/vi/${y}/hqdefault.jpg` : ''; }
@@ -198,7 +200,7 @@ function header() {
   const acct = S.session ? `<a class="pill-btn ghost" href="#account">Account</a>` : `<a class="pill-btn ghost hide-xs" href="#account">Sign in</a><a class="pill-btn gold" href="#join">${esc(C.nav_join?.label || 'Join')}</a>`;
   const links = showLanding() ? [] : [...items.slice(0, 5), ...(C.vote?.nav ? [['vote', C.vote.nav]] : []), ...items.slice(5)];
   return `${ann}<header class="hdr"><div class="pill"><a class="logo" href="#" data-go="top"><img src="${logo()}" alt="Bikini Pickleball"></a>
-  <nav class="inline">${links.slice(0, 6).map(([k, l]) => `<a href="#" data-go="${k}">${esc(l)}</a>`).join('')}</nav>
+  <nav class="inline">${links.slice(0, 7).map(([k, l]) => `<a href="#" data-go="${k}">${esc(l)}</a>`).join('')}</nav>
   <div class="acts">${acct}<button class="menu-t" aria-label="Open menu"><span></span><span></span></button></div></div></header>
   <div class="ovl" hidden><button class="ovl-x" aria-label="Close menu">×</button><nav>${links.map(([k, l], i) => `<a href="#" data-go="${k}" style="--i:${i}">${esc(l)}</a>`).join('')}<a href="#members" style="--i:${links.length}">Members’ Club</a>${S.session ? '' : `<a href="#account" style="--i:${links.length + 1}">Sign in</a>`}</nav>
   <div class="ovl-ft">${S.content.contact.email ? `<a href="mailto:${esc(S.content.contact.email)}">${esc(S.content.contact.email)}</a>` : ''}</div></div>`;
@@ -237,6 +239,22 @@ function bindEditor() {
   $$('[data-ei]').forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*';
     f.onchange = async () => { const file = f.files[0]; if (!file) return; const url = await uploadPublic(file); if (url) { S.hist.push(snap()); setP(S.content, JSON.parse(b.dataset.ei), url); S.dirty = true; render(); } }; f.click(); });
   $$('[data-edmore]').forEach(b => b.onclick = async e => { e.preventDefault(); e.stopPropagation(); if (S.dirty && !(await saveEditing())) return; S.editing = false; S.draft = clone(S.content); S.adminTab = 'content'; S.adminSec = b.dataset.edmore; go('admin'); });
+  const PL = () => S.content.players.items = S.content.players.items || [];
+  const changed = () => { S.dirty = true; render(); };
+  const pick = (accept, cb) => { const f = document.createElement('input'); f.type = 'file'; f.accept = accept; f.onchange = async () => { const file = f.files[0]; if (!file) return; const url = await uploadPublic(file); if (url) cb(url); }; f.click(); };
+  $$('[data-padd]').forEach(b => b.onclick = () => { S.hist.push(snap()); PL().push({ name: 'New player', tagline: 'Tap to edit', photo: '', video: '' }); changed(); setTimeout(() => { const c = $$('.player.edit').pop(); if (c) { c.scrollIntoView({ block: 'center' }); const n = c.querySelector('.cap .ed'); if (n) n.focus(); } }, 100); });
+  $$('[data-pdel]').forEach(b => b.onclick = () => { const i = +b.dataset.pdel; if (!window.confirm(`Delete ${PL()[i].name || 'this player'}?`)) return; S.hist.push(snap()); PL().splice(i, 1); changed(); });
+  $$('[data-pmv]').forEach(b => b.onclick = () => { const i = +b.dataset.i, j = i + +b.dataset.pmv, a = PL(); if (j < 0 || j >= a.length) return; S.hist.push(snap()); [a[i], a[j]] = [a[j], a[i]]; changed(); });
+  $$('[data-pm]').forEach(b => b.onclick = () => { const i = +b.dataset.i, pl = PL()[i];
+    if (b.dataset.pm === 'clear') { S.hist.push(snap()); pl.photo = ''; pl.video = ''; return changed(); }
+    if (b.dataset.pm === 'photo') return pick('image/*', url => { S.hist.push(snap()); pl.photo = url; changed(); });
+    modal(`<h3 class="h" style="font-size:28px;color:var(--p);margin-bottom:6px">Add a video for ${esc(pl.name || 'this player')}</h3><p class="muted" style="margin-top:0">Pick one.</p>
+      <div class="vchoice"><button class="btn" id="vc-up">⬆ Upload a video from my device</button><div class="or">or paste a link</div>
+      <input id="vc-url" placeholder="YouTube, Instagram, TikTok or Vimeo link" value="${esc(pl.video || '')}"><button class="btn gold" id="vc-ok">Use this link</button></div>`);
+    $('#vc-up').onclick = () => pick('video/*', url => { S.hist.push(snap()); pl.video = url; $('#modal').hidden = true; changed(); });
+    $('#vc-ok').onclick = () => { const u = $('#vc-url').value.trim(); if (u && !safeUrl(u)) return toast('That doesn’t look like a link. It should start with https://', true); S.hist.push(snap()); pl.video = u; $('#modal').hidden = true; changed(); };
+  });
+  $$('[data-gotab]').forEach(b => b.onclick = async () => { if (S.dirty && !(await saveEditing())) return; S.editing = false; S.draft = clone(S.content); S.adminTab = b.dataset.gotab; go('admin'); });
   $('#ed-save').onclick = saveEditing; $('#ed-undo').onclick = undoEdit;
   if ($('#ed-x')) $('#ed-x').onclick = () => { $('.ed-help').remove(); localStorage.setItem('bp_edhelp', '1'); };
   $('#ed-cancel').onclick = () => { if (!S.dirty || window.confirm('Throw away the changes you haven\u2019t saved?')) stopEditing(true); };
@@ -339,14 +357,29 @@ function about(x, k) {
 }
 function format(x, k) { return sec(k, 'alt', `${head(x, false, k)}<div class="cards">${(x.items || []).map((i, n) => `<div class="card"><div class="ic">${E([k, 'items', n, 'icon'], i.icon)}</div><h3>${E([k, 'items', n, 'title'], i.title)}</h3><p class="pre">${E([k, 'items', n, 'text'], i.text)}</p></div>`).join('')}</div>`); }
 function prize(x, k) {
-  const p = S.prize || { current_amount: 0, target_amount: 1, currency: 'SGD', season: '' }; const w = Math.min(100, Math.round(p.current_amount / p.target_amount * 100));
-  return sec(k, 'dark', `${head(x, true, k)}<p class="lead" style="margin:14px auto 26px">${E([k, 'text'], x.text)}</p><div class="prize-amt">${esc(money(p.current_amount, p.currency))}</div>
-  <div class="bar"><i data-w="${w}"></i></div><div style="opacity:.8;font-size:14px">${w}% of the ${esc(money(p.target_amount, p.currency))} target${p.season ? ' · ' + esc(p.season) : ''}</div>
-  ${x.show_items && S.prizeItems.length ? `<div class="prize-list">${S.prizeItems.map(i => `<div><span>${esc(i.label)}</span><b>${esc(money(i.amount, p.currency))}</b></div>`).join('')}</div>` : ''}`);
+  const p = S.prize || { current_amount: 0, target_amount: 1, currency: 'SGD', season: '' }; const w = Math.min(100, Math.round(p.current_amount / (p.target_amount || 1) * 100));
+  const items = x.show_items ? S.prizeItems : []; const medal = ['🥇', '🥈', '🥉'];
+  return sec(k, 'dark prize', `${head(x, true, k)}${x.text || ED() ? `<p class="lead" style="margin:14px auto 0">${E([k, 'text'], x.text)}</p>` : ''}
+  <div class="pz-total"><span class="pz-l">${p.season ? esc(p.season) + ' · ' : ''}Total prize pool</span><div class="prize-amt">${esc(money(p.current_amount, p.currency))}</div>
+   <div class="bar"><i data-w="${w}"></i></div><div class="pz-t"><span>${w}% funded</span><span>Target ${esc(money(p.target_amount, p.currency))}</span></div></div>
+  ${items.length ? `<div class="pz-grid n${Math.min(items.length, 4)}">${items.map((i, n) => `<div class="pz-card ${n === 0 ? 'first' : ''}"><span class="pz-m">${medal[n] || '🏅'}</span><span class="pz-name">${esc(i.label)}</span><b>${esc(money(i.amount, p.currency))}</b></div>`).join('')}</div>` : ''}
+  ${ED() ? `<p class="center" style="margin-top:22px"><button type="button" class="btn gold sm" data-gotab="prize">💰 Change the amounts and prizes</button></p>` : ''}`);
+}
+function playerMedia(p) {
+  if (p.photo) return `<img src="${esc(safeUrl(p.photo))}" alt="${esc(p.name)}" loading="lazy">`;
+  const y = ytId(p.video); if (y) return `<img src="https://i.ytimg.com/vi/${y}/hqdefault.jpg" alt="${esc(p.name)}" loading="lazy">`;
+  if (/\.(mp4|webm|mov|m4v)(\?|$)/i.test(p.video || '')) return `<video src="${esc(safeUrl(p.video))}#t=0.5" muted playsinline preload="metadata"></video>`;
+  return `<div class="ph">${esc((p.name || 'BP').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase() || 'BP')}</div>`;
 }
 function players(x, k) {
-  const it = x.items || [];
-  return sec(k, '', `${head(x, false, k)}${x.intro || ED() ? `<p class="lead pre" style="margin-top:14px">${E([k, 'intro'], x.intro)}</p>` : ''}${it.length ? `<div class="players">${it.map((p, i) => `<button class="player" data-player="${i}">${p.photo ? `<img src="${esc(safeUrl(p.photo))}" alt="${esc(p.name)}" loading="lazy">` : `<div class="ph">BP</div>`}<div class="cap"><b>${esc(p.name)}</b><span>${esc(p.tagline || '')}</span></div></button>`).join('')}</div>` : `<div class="empty">${E([k, 'empty'], x.empty)}</div>`}`);
+  const it = x.items || []; const ed = ED();
+  const card = (p, i) => ed
+    ? `<div class="player edit">${playerMedia(p)}${p.video ? '<span class="pv">▶</span>' : ''}<div class="cap"><b>${E([k, 'items', i, 'name'], p.name)}</b><span>${E([k, 'items', i, 'tagline'], p.tagline)}</span></div>
+       <div class="ptools"><button type="button" data-pm="photo" data-i="${i}">📷 Photo</button><button type="button" data-pm="video" data-i="${i}">🎬 Video</button>${p.photo || p.video ? `<button type="button" data-pm="clear" data-i="${i}">✖ Remove media</button>` : ''}
+       <span class="prow"><button type="button" data-pmv="-1" data-i="${i}" ${i ? '' : 'disabled'} aria-label="Move left">←</button><button type="button" data-pmv="1" data-i="${i}" ${i < it.length - 1 ? '' : 'disabled'} aria-label="Move right">→</button><button type="button" class="del" data-pdel="${i}">🗑 Delete</button></span></div></div>`
+    : `<button class="player" data-player="${i}">${playerMedia(p)}${p.video ? '<span class="pv">▶</span>' : ''}<div class="cap"><b>${esc(p.name)}</b><span>${esc(p.tagline || '')}</span></div></button>`;
+  const add = ed ? `<button type="button" class="player add" data-padd>＋<span>Add a player</span></button>` : '';
+  return sec(k, '', `${head(x, false, k)}${x.intro || ed ? `<p class="lead pre" style="margin-top:14px">${E([k, 'intro'], x.intro)}</p>` : ''}${it.length || ed ? `<div class="players">${it.map(card).join('')}${add}</div>` : `<div class="empty">${E([k, 'empty'], x.empty)}</div>`}`);
 }
 function schedule(x, k) {
   const it = x.items || [];
@@ -378,7 +411,7 @@ function bindMainInteractions() {
   $$('[data-car]').forEach(b => b.onclick = () => { const c = $('#car'); c.scrollBy({ left: +b.dataset.car * ((c.querySelector('.ev')?.offsetWidth || 380) + 20), behavior: 'smooth' }); });
   $$('[data-herovid]').forEach(b => b.onclick = e => { e.preventDefault(); modal(embedHtml(C.hero.video)); });
   $$('[data-player]').forEach(b => b.onclick = () => { const p = C.players.items[+b.dataset.player]; const ig = (p.instagram || '').replace(/^@/, '');
-    modal(`<div class="grid2" style="gap:24px;align-items:start">${p.photo ? `<img class="img-r" style="aspect-ratio:3/4" src="${esc(safeUrl(p.photo))}" alt="">` : ''}<div><span class="eyebrow">${esc(p.tagline || '')}</span><h2 style="color:var(--p)">${esc(p.name)}</h2>
+    modal(`<div class="grid2" style="gap:24px;align-items:start">${p.video ? `<div>${embedHtml(p.video)}</div>` : p.photo ? `<img class="img-r" style="aspect-ratio:3/4" src="${esc(safeUrl(p.photo))}" alt="">` : ''}<div><span class="eyebrow">${esc(p.tagline || '')}</span><h2 style="color:var(--p)">${esc(p.name)}</h2>
     ${p.country ? `<p class="muted">${esc(p.country)}</p>` : ''}<p class="pre">${esc(p.bio || '')}</p>${ig ? `<a class="btn" href="https://instagram.com/${esc(ig)}" target="_blank" rel="noopener">@${esc(ig)} on Instagram</a>` : ''}</div></div>`); });
   $$('[data-vid]').forEach(b => b.onclick = () => { const v = C.watch.items[+b.dataset.vid]; modal(`<h3 class="h" style="font-size:26px;color:var(--p);margin-bottom:12px">${esc(v.title)}</h3>${embedHtml(v.url)}${v.description ? `<p class="pre">${esc(v.description)}</p>` : ''}`); });
   $$('[data-gal]').forEach(b => b.onclick = () => { const g = C.gallery.items[+b.dataset.gal]; modal(`<img src="${esc(safeUrl(g.image))}" style="border-radius:12px;margin:0 auto" alt="">${g.caption ? `<p class="center">${esc(g.caption)}</p>` : ''}`); });
@@ -529,7 +562,7 @@ const SCHEMA = {
   format: { label: 'Format', fields: [SHOW, NAV, EB, TI, LIST('items', 'Cards', [T('icon', 'Emoji'), T('title', 'Title'), TA('text', 'Text')], 'title')] },
   prize: { label: 'Prize section', fields: [SHOW, NAV, EB, TI, TA('text', 'Text'), TOG('show_items', 'Show the prize breakdown')], note: 'Amounts are edited under Prize pool.' },
   players: { label: 'Players', fields: [SHOW, NAV, EB, TI, TA('intro', 'Intro'), T('empty', 'Text when no players yet'),
-    LIST('items', 'Players', [T('name', 'Name'), T('tagline', 'Tagline'), IMG('photo', 'Photo'), T('country', 'Country'), T('instagram', 'Instagram handle'), TA('bio', 'Bio')], 'name')] },
+    LIST('items', 'Players', [T('name', 'Name'), T('tagline', 'Tagline'), IMG('photo', 'Photo'), { key: 'video', type: 'video', label: 'Video (upload, or paste a YouTube, Instagram, TikTok or Vimeo link)' }, T('country', 'Country'), T('instagram', 'Instagram handle'), TA('bio', 'Bio')], 'name')] },
   schedule: { label: 'Schedule', fields: [SHOW, NAV, EB, TI, T('empty', 'Text when empty'), LIST('items', 'Events', [T('date', 'Date (e.g. 12 Feb 2027)'), T('title', 'Event'), IMG('image', 'Photo'), T('location', 'Location'), TA('details', 'Details'), T('link', 'Button link (optional)'), T('link_label', 'Button text')], 'title')] },
   watch: { label: 'Videos', fields: [SHOW, NAV, EB, TI, TA('intro', 'Intro'), T('empty', 'Text when empty'), LIST('items', 'Videos (the first one is shown big)', [T('title', 'Title'), T('category', 'Category (e.g. Matches, Behind the scenes)'), T('url', 'YouTube, Vimeo or .mp4 link'), IMG('thumbnail', 'Thumbnail (optional, YouTube is automatic)'), TA('description', 'Description')], 'title')] },
   gallery: { label: 'Gallery', fields: [SHOW, NAV, EB, TI, LIST('items', 'Photos', [IMG('image', 'Photo'), T('caption', 'Caption')], 'caption')] },
@@ -561,6 +594,7 @@ function getP(o, path) { return path.reduce((a, k) => a?.[k], o); }
 function setP(o, path, v) { const last = path[path.length - 1]; const p = getP(o, path.slice(0, -1)); p[last] = v; }
 function fieldHtml(f, path, val) {
   const id = 'f' + path.join('_'); const dp = esc(JSON.stringify(path)); const hint = f.hint ? `<div class="hint">${esc(f.hint)}</div>` : '';
+  if (f.type === 'video') return `<div class="fld"><label>${esc(f.label)}</label><div class="imgf"><input type="text" data-p="${dp}" value="${esc(val)}" placeholder="Paste a video link or upload"><label class="btn sm" style="cursor:pointer">Upload<input type="file" accept="video/*" hidden data-up="${dp}"></label></div></div>`;
   if (f.type === 'select') return `<div class="fld"><label for="${id}">${esc(f.label)}</label><select id="${id}" data-p="${dp}">${f.options.map(o => `<option ${o === (val || f.options[1]) ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>${hint}</div>`;
   if (f.type === 'toggle') return `<label class="tog"><input type="checkbox" data-p="${dp}" ${val ? 'checked' : ''}> ${esc(f.label)}</label>`;
   if (f.type === 'textarea') return `<div class="fld"><label for="${id}">${esc(f.label)}</label><textarea id="${id}" rows="3" data-p="${dp}">${esc(val)}</textarea>${hint}</div>`;
@@ -600,7 +634,8 @@ function tabContent(m) {
   $('#c-reset').onclick = () => { if (k === 'layout') { S.draft.order = clone(DEFAULTS.order); } else if (!window.confirm(`Reset "${sc.label}" to the original text? You still need to press Save.`)) return; else S.draft[k] = clone(DEFAULTS[k]); S.dirty = true; tabContent(m); };
 }
 async function uploadPublic(file, bucket = 'site-media') {
-  if (file.size > 8 * 1024 * 1024) { toast('Image is over 8 MB. Please use a smaller one.', true); return null; }
+  const isVid = /^video\//.test(file.type); const max = isVid ? 50 : 8;
+  if (file.size > max * 1024 * 1024) { toast(isVid ? 'That video is over 50 MB. Upload it to YouTube or Instagram and paste the link instead.' : 'Image is over 8 MB. Please use a smaller one.', true); return null; }
   toast('Uploading…'); const path = `${Date.now()}-${file.name.toLowerCase().replace(/[^a-z0-9.]+/g, '-')}`;
   const { error } = await sb.storage.from(bucket).upload(path, file, { cacheControl: '31536000', upsert: false, contentType: file.type });
   if (error) { toast('Upload failed: ' + error.message, true); return null; }
