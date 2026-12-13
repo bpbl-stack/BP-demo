@@ -45,7 +45,8 @@ const DEFAULTS = {
   account: { title: 'Sign in', intro: 'Members and team, sign in here.' },
   landing: { eyebrow: 'Registrations open', countdown_label: 'Registrations close in', form_title: 'Register your interest',
     success: 'You’re on the list! We’ll email you soon.', duplicate: 'You’re already registered with this email. We’ll be in touch.',
-    members_link: 'Members sign in', team_link: 'Team sign in' }
+    members_link: 'Members sign in', team_link: 'Team sign in', members_cta: 'Join the Members’ Club', members_cta_text: 'Fans: create a free account for exclusive content.' },
+  nav_join: { label: 'Join' }
 };
 const REG_DEFAULT = { is_open: true, closes_at: new Date(Date.now() + 30 * 864e5).toISOString(), min_age: 21, content: {
   headline: 'Think you have\nwhat it takes?', pitch: 'Eight players. One court. A shot at cash prizes, individual awards and a place in the next season. Register your interest and we will email you.',
@@ -136,7 +137,7 @@ function render() {
   if (!CONFIGURED && r !== 'check') html = notConfigured();
   else if (r === 'admin') html = isAdmin() ? header() + adminPage() : header() + authPage('Admin sign in', 'Only the Bikini Pickleball owner account can open the admin.');
   else if (r === 'account') html = header() + (S.session ? accountPage() : authPage());
-  else if (r === 'members') html = header() + membersPage();
+  else if (r === 'members' || r === 'join') html = header() + membersPage(r === 'join');
   else if (r === 'reset') html = header() + resetPage();
   else if (r === 'check') html = header() + checkPage();
   else if (r === 'landing' && isAdmin()) html = landingPage();
@@ -157,7 +158,7 @@ function after(r) {
   const bar = $('.bar i'); if (bar) setTimeout(() => bar.style.width = bar.dataset.w + '%', 300);
   if ($('#reg-form')) bindLanding();
   if ($('.auth')) bindAuth();
-  if (r === 'members' && isMember()) loadPosts();
+  if ((r === 'members' || r === 'join') && isMember()) loadPosts();
   if (r === 'admin' && isAdmin()) bindAdmin();
   if (r === 'check') runChecks();
   if (r === 'reset') bindReset();
@@ -167,7 +168,7 @@ function after(r) {
 function nav(t) {
   if (!t) return; const u = safeUrl(t);
   if (/^https?:/i.test(t)) { window.open(u, '_blank', 'noopener'); return; }
-  if (['members', 'account', 'admin', 'check'].includes(t)) return go(t);
+  if (['members', 'join', 'account', 'admin', 'check'].includes(t)) return go(t);
   if (t === 'register' || t === 'top') { if (route() !== 'home') go('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
   const scroll = () => { const el = document.getElementById('s-' + t); if (el) el.scrollIntoView({ behavior: 'smooth' }); };
   if (route() !== 'home' || showLanding()) { if (isAdmin()) { S.view = 'main'; localStorage.setItem('bp_view', 'main'); } go('home'); setTimeout(scroll, 120); } else scroll();
@@ -179,7 +180,7 @@ function header() {
   const acct = S.session ? `<a href="#account">Account</a>` : `<a href="#account">Sign in</a>`;
   const ann = C.announcement.on && C.announcement.text ? `<div class="annc">${esc(C.announcement.text)} ${C.announcement.link ? `<a href="#" data-go="${esc(C.announcement.link)}">${esc(C.announcement.link_label || 'More')}</a>` : ''}</div>` : '';
   return `${ann}<header class="hdr"><div class="wrap"><a class="logo" href="#" data-go="top"><img src="${logo()}" alt="Bikini Pickleball"></a>
-  <button class="menu-t" aria-label="Menu">☰</button><nav>${showLanding() ? '' : links}<a href="#members">Members</a>${isAdmin() ? '<a href="#admin">Admin</a>' : ''}${acct}</nav></div></header>`;
+  <button class="menu-t" aria-label="Menu">☰</button><nav>${showLanding() ? '' : links}<a href="#members">Members</a>${S.session ? '' : `<a href="#join" class="btn gold sm" style="opacity:1;color:var(--p2)">${esc(C.nav_join?.label || 'Join')}</a>`}${isAdmin() ? '<a href="#admin">Admin</a>' : ''}${acct}</nav></div></header>`;
 }
 function footer() {
   const F = S.content.footer;
@@ -207,7 +208,8 @@ function landingPage() {
    ${open ? `<div class="muted" style="color:var(--c);opacity:.75;font-size:13px;text-transform:uppercase;letter-spacing:.12em">${esc(L.countdown_label)}</div>
    <div class="cd" id="cd"><div><b data-u="d">0</b><span>Days</span></div><div><b data-u="h">0</b><span>Hours</span></div><div><b data-u="m">0</b><span>Mins</span></div><div><b data-u="s">0</b><span>Secs</span></div></div>
    <p style="opacity:.75;font-size:14px">Closes ${esc(fmtSG(R.closes_at))}</p>` : ''}
-   ${c.note ? `<p style="opacity:.8;font-size:14px;margin-top:20px">${esc(c.note)}</p>` : ''}</div>
+   ${c.note ? `<p style="opacity:.8;font-size:14px;margin-top:20px">${esc(c.note)}</p>` : ''}
+   ${L.members_cta ? `<div style="margin-top:26px;padding-top:20px;border-top:1px solid rgba(255,255,255,.15)"><p style="opacity:.85;font-size:15px;margin:0 0 12px">${esc(L.members_cta_text)}</p><a class="btn gold" href="#join">${esc(L.members_cta)}</a></div>` : ''}</div>
   <div class="form reveal" id="form-box">${open ? `<h3>${esc(L.form_title)}</h3><form id="reg-form" novalidate>
    ${fld('name', 'text', 'autocomplete="name" maxlength="120"')}${fld('email', 'email', 'autocomplete="email" maxlength="254"')}
    <div class="row2">${fld('mobile', 'tel', 'autocomplete="tel" maxlength="40"')}${fld('dob', 'date', `max="${new Date().toISOString().slice(0, 10)}"`)}</div>
@@ -280,7 +282,7 @@ function watch(x, k) { const it = x.items || []; return sec(k, '', `${head(x)}${
 function gallery(x, k) { const it = x.items || []; return it.length ? sec(k, 'alt', `${head(x)}<div class="gal">${it.map((g, i) => `<button data-gal="${i}"><img src="${esc(safeUrl(g.image))}" alt="${esc(g.caption || '')}" loading="lazy"></button>`).join('')}</div>`) : ''; }
 function sponsors(x, k) { const it = x.items || []; return it.length ? sec(k, '', `<div class="center">${head(x)}</div><div class="sponsors">${it.map(s => `<a ${safeUrl(s.url) ? `href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener"` : ''} title="${esc(s.name)}">${s.logo ? `<img src="${esc(safeUrl(s.logo))}" alt="${esc(s.name)}">` : `<b>${esc(s.name)}</b>`}</a>`).join('')}</div>`) : ''; }
 function faq(x, k) { return sec(k, 'alt', `${head(x)}<div class="faq">${(x.items || []).map(q => `<details><summary>${esc(q.q)}</summary><p>${esc(q.a)}</p></details>`).join('')}</div>`); }
-function members_teaser(x, k) { return sec(k, 'dark', `<div class="grid2"><div>${head(x, true)}<p class="lead" style="margin:16px 0 24px">${esc(x.text)}</p><a class="btn gold" href="#members">${esc(x.button)}</a></div><div class="center" style="font-size:110px">🔒</div></div>`); }
+function members_teaser(x, k) { return sec(k, 'dark', `<div class="grid2"><div>${head(x, true)}<p class="lead" style="margin:16px 0 24px">${esc(x.text)}</p><a class="btn gold" href="${S.session ? '#members' : '#join'}">${esc(x.button)}</a></div><div class="center" style="font-size:110px">🔒</div></div>`); }
 function contact(x, k) {
   const l = []; if (x.email) l.push(`<a class="btn" href="mailto:${esc(x.email)}">✉ ${esc(x.email)}</a>`);
   const soc = (u, n, base) => { if (!u) return; const url = /^https?:/.test(u) ? u : base + u.replace(/^@/, ''); l.push(`<a class="btn ghost" style="color:var(--p)" href="${esc(safeUrl(url))}" target="_blank" rel="noopener">${n}</a>`); };
@@ -302,9 +304,9 @@ function authPage(title, intro) {
   const A = S.content.account;
   return `<div class="page"><div class="wrap"><div class="auth"><h2>${esc(title || A.title)}</h2><p class="muted">${esc(intro || A.intro)}</p>${authForm()}</div></div></div>`;
 }
-function authForm() {
-  return `<button class="gbtn" id="g-btn">${G_ICON} Sign in with Google</button><div class="or">or with email</div>
-  <div class="tabs"><button class="on" data-mode="in">Sign in</button><button data-mode="up">Create account</button></div>
+function authForm(join) {
+  return `<button class="gbtn" id="g-btn">${G_ICON} ${join ? 'Continue' : 'Sign in'} with Google</button><div class="or">or with email</div>
+  <div class="tabs"><button class="${join ? '' : 'on'}" data-mode="in">Sign in</button><button class="${join ? 'on' : ''}" data-mode="up">Create account</button></div>
   <form id="auth-form"><div class="fld" id="name-f" hidden><label>Your name</label><input name="name" autocomplete="name" maxlength="80"></div>
   <div class="fld"><label>Email</label><input name="email" type="email" required autocomplete="email"></div>
   <div class="fld"><label>Password</label><input name="password" type="password" required minlength="8" autocomplete="current-password"></div>
@@ -312,8 +314,8 @@ function authForm() {
   <p class="center" style="font-size:14px;margin-top:14px"><button class="linkb" id="forgot">Forgot password?</button></p>`;
 }
 function bindAuth() {
-  let mode = 'in'; const form = $('#auth-form'); const msg = (t, k = 'err') => $('#auth-msg').innerHTML = `<div class="msg ${k}">${esc(t)}</div>`;
-  const back = route() === 'home' ? 'members' : route();
+  let mode = $('[data-mode=up].on') ? 'up' : 'in'; const form = $('#auth-form'); const msg = (t, k = 'err') => $('#auth-msg').innerHTML = `<div class="msg ${k}">${esc(t)}</div>`;
+  const back = ['home', 'join'].includes(route()) ? 'members' : route();
   $('#g-btn').onclick = async () => { localStorage.setItem('bp_after', back === 'account' ? '' : back);
     const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + '/' } });
     if (error) msg(/provider is not enabled/i.test(error.message) ? 'Google sign-in isn’t switched on yet. Use email for now.' : error.message); };
@@ -333,6 +335,7 @@ function bindAuth() {
       }
     } finally { b.disabled = false; }
   };
+  if (mode === 'up') { $('#name-f').hidden = false; $('#auth-sub').textContent = 'Create account'; form.password.autocomplete = 'new-password'; }
   $('#forgot').onclick = async () => { const email = form.email.value.trim(); if (!email) return msg('Type your email above first, then press Forgot password.', 'info');
     const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + '/#reset' }); msg(error ? error.message : 'If that email has an account, a reset link is on its way.', error ? 'err' : 'ok'); };
 }
@@ -349,9 +352,9 @@ document.addEventListener('click', async e => { if (e.target.id === 'dn-save') {
 async function signOut() { await sb.auth.signOut(); S.session = null; S.profile = null; go('home'); render(); toast('Signed out'); }
 
 /* ---------- members ---------- */
-function membersPage() {
+function membersPage(join) {
   const M = S.content.members;
-  if (!S.session) return `<div class="page"><div class="wrap"><div class="lock"><div class="ic">🔒</div><h2 style="color:var(--p)">${esc(M.title)}</h2><p class="lead" style="margin:10px auto 26px">${esc(M.intro)}</p></div><div class="auth">${authForm()}</div></div></div>`;
+  if (!S.session) return `<div class="page"><div class="wrap"><div class="lock"><div class="ic">🔒</div><h2 style="color:var(--p)">${esc(M.title)}</h2><p class="lead" style="margin:10px auto 26px">${esc(M.intro)}</p></div><div class="auth">${authForm(join)}</div></div></div>`;
   if (!isMember()) return `<div class="page"><div class="wrap"><div class="lock"><div class="ic">⏳</div><h2 style="color:var(--p)">${esc(M.title)}</h2><p class="lead" style="margin:10px auto">${esc(M.pending)}</p><p class="muted">Signed in as ${esc(S.session.user.email)}</p><button class="btn ghost" style="color:var(--p)" data-signout>Sign out</button></div></div></div>`;
   return `<div class="page"><div class="wrap"><div class="lock"><span class="eyebrow">Members only</span><h2 style="color:var(--p)">${esc(M.title)}</h2></div><div class="posts" id="posts"><p class="center muted">Loading…</p></div></div></div>${footer()}`;
 }
@@ -392,8 +395,9 @@ const SCHEMA = {
   contact: { label: 'Contact', fields: [SHOW, NAV, EB, TI, TA('text', 'Text'), T('email', 'Public email'), T('instagram', 'Instagram handle or link'), T('tiktok', 'TikTok handle or link'), T('youtube', 'YouTube handle or link')] },
   footer: { label: 'Footer', fields: [T('text', 'Footer text'), LIST('links', 'Footer links', [T('label', 'Text'), T('url', 'Link')], 'label')] },
   members: { label: 'Members page text', fields: [TI, TA('intro', 'Text for signed-out visitors'), TA('pending', 'Text while waiting for approval'), T('empty', 'Text when there are no posts')] },
+  nav_join: { label: 'Join button (top menu)', fields: [T('label', 'Button text')] },
   account: { label: 'Sign-in page text', fields: [TI, TA('intro', 'Intro')] },
-  landing: { label: 'Landing page extras', fields: [EB, T('countdown_label', 'Countdown label'), T('form_title', 'Form title'), TA('success', 'Message after signing up'), TA('duplicate', 'Message if already registered'), T('members_link', 'Members link text'), T('team_link', 'Team link text')], note: 'Headline, pitch and form wording are under Registration.' }
+  landing: { label: 'Landing page extras', fields: [EB, T('countdown_label', 'Countdown label'), T('form_title', 'Form title'), TA('success', 'Message after signing up'), TA('duplicate', 'Message if already registered'), T('members_cta', 'Members button text (leave empty to hide)'), T('members_cta_text', 'Text above the members button'), T('members_link', 'Members link text'), T('team_link', 'Team link text')], note: 'Headline, pitch and form wording are under Registration.' }
 };
 const SEC_NAMES = { hero: 'Top banner', about: 'About', format: 'Format', prize: 'Prize pool', players: 'Players', schedule: 'Schedule', watch: 'Videos', gallery: 'Gallery', sponsors: 'Partners', faq: 'FAQ', members_teaser: 'Members promo', contact: 'Contact' };
 const TABS = [['content', 'Website content'], ['registration', 'Registration & reveal'], ['signups', 'Sign-ups'], ['members', 'Members'], ['posts', 'Members content'], ['prize', 'Prize pool'], ['activity', 'Activity log']];
@@ -637,13 +641,15 @@ async function runChecks() {
 /* ---------- boot ---------- */
 async function boot() {
   if (!sb) { S.loaded = true; render(); return; }
-  sb.auth.onAuthStateChange(async (ev, session) => {
+  // Never await Supabase calls directly inside this callback (it deadlocks the auth lock); defer instead.
+  sb.auth.onAuthStateChange((ev, session) => { setTimeout(() => onAuth(ev, session), 0); });
+  async function onAuth(ev, session) {
     const had = !!S.session; S.session = session;
     if (ev === 'PASSWORD_RECOVERY') { await loadProfile(); location.hash = 'reset'; return; }
     if (ev === 'SIGNED_IN' && !had) { await loadProfile(); if (S.loaded) { const dest = localStorage.getItem('bp_after'); localStorage.removeItem('bp_after');
-      if (dest) go(dest); else if (isAdmin() && ['account', 'home', ''].includes(route())) go('admin'); else if (['account', 'home'].includes(route())) go('members'); else render(); } }
+      if (dest) go(dest); else if (isAdmin() && ['account', 'home', ''].includes(route())) go('admin'); else if (['account', 'home', 'join'].includes(route())) go('members'); else render(); } }
     if (ev === 'SIGNED_OUT') { S.profile = null; if (S.loaded) render(); }
-  });
+  }
   const { data } = await sb.auth.getSession(); S.session = data.session;
   if (/[?&]code=/.test(location.search) || /error_description/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
   await Promise.all([loadPublic(), loadProfile()]); S.loaded = true;
