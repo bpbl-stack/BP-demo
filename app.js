@@ -48,6 +48,7 @@ const DEFAULTS = {
     success: 'You’re on the list! We’ll email you soon.', duplicate: 'You’re already registered with this email. We’ll be in touch.',
     members_link: 'Members sign in', team_link: 'Team sign in', members_cta: 'Join the Members’ Club', members_cta_text: 'Fans: create a free account for exclusive content.' },
   nav_join: { label: 'Join' },
+  privacy: { title: 'Privacy policy', body: 'Bikini Pickleball (bikinipickleballofficial.com) collects only what it needs to run the show and the Members\u2019 Club.\n\nWhat we collect: your name, email address and, if you register to play, the details you enter in the registration form. If you sign in with Google we receive your name, email address and profile picture from Google. We do not receive your Google password.\n\nHow we use it: to run your account, let you into the Members\u2019 Club, count your votes, review player registrations and send you messages about the show. We do not sell your data.\n\nWhere it is stored: with our hosting and database providers (Vercel and Supabase).\n\nYour choices: email us to see, correct or delete your data, or to close your account.\n\nContact: bikinipickleball@gmail.com' },
   vote: { nav: 'Vote', eyebrow: 'Fans decide', title: 'Fan Vote', intro: 'Pick your favourites. One vote per member per poll, so make it count.', signin: 'Members vote. Join free or sign in to cast yours.', empty: 'No votes running right now. Check back soon.' }
 };
 const REG_DEFAULT = { is_open: true, closes_at: new Date(Date.now() + 30 * 864e5).toISOString(), min_age: 21, content: {
@@ -118,6 +119,7 @@ async function loadPublic() {
     sb.from('registration_settings').select('*').eq('id', 1).maybeSingle(),
     sb.from('prize_pool').select('*').eq('id', 1).maybeSingle(),
     sb.from('prize_items').select('*').order('sort')]);
+  if (S.editing) return;
   if (c.data?.data) S.content = merge(clone(DEFAULTS), c.data.data);
   S.content.order = [...S.content.order.filter(k => DEFAULTS.order.includes(k)), ...DEFAULTS.order.filter(k => !S.content.order.includes(k))];
   if (r.data) S.reg = { ...r.data, content: merge(clone(REG_DEFAULT.content), r.data.content || {}) };
@@ -137,11 +139,14 @@ window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); }
 
 function render() {
   applyTheme(); const r = route(); const app = $('#app'); let html;
+  document.body.classList.toggle('editing', ED() && (r === 'home' || r === 'landing'));
+  if (S.editing && !(r === 'home' || r === 'landing')) S.editing = false;
   if (!CONFIGURED && r !== 'check') html = notConfigured();
   else if (r === 'admin') html = header() + (isAdmin() ? adminPage() : S.session ? `<div class="page"><div class="wrap"><div class="lock"><div class="ic">\u26d4</div><h2 style="color:var(--p)">Admin only</h2><p class="lead" style="margin:10px auto 20px">You\u2019re signed in as ${esc(S.session.user.email)}, which isn\u2019t the owner account.</p><button class="btn" data-signout>Sign out and switch account</button></div></div></div>` : authPage('Admin sign in', 'Only the Bikini Pickleball owner account can open the admin.'));
   else if (r === 'account') html = header() + (S.session ? accountPage() : authPage());
   else if (r === 'members' || r === 'join') html = header() + membersPage(r === 'join');
   else if (r === 'vote') html = header() + votePage();
+  else if (r === 'privacy') html = header() + `<div class="page"><div class="wrap" style="max-width:760px"><h2 class="big" style="margin-bottom:24px">${esc(S.content.privacy.title)}</h2><p class="pre" style="font-size:16px;line-height:1.7">${esc(S.content.privacy.body)}</p></div></div>` + footer();
   else if (r === 'lounge') html = header() + loungePage();
   else if (r === 'reset') html = header() + resetPage();
   else if (r === 'check') html = header() + checkPage();
@@ -174,6 +179,7 @@ function after(r) {
   if (r === 'check') runChecks();
   if (r === 'reset') bindReset();
   bindMainInteractions();
+  bindEditor();
   tick();
 }
 function nav(t) {
@@ -201,14 +207,51 @@ function footer() {
   const F = S.content.footer, C = S.content; const items = C.order.filter(k => C[k]?.on && C[k]?.nav);
   return `<footer class="ft"><div class="wrap"><div class="ft-top"><img src="${logo()}" alt="Bikini Pickleball"><nav>${items.map(k => `<a href="#" data-go="${k}">${esc(C[k].nav)}</a>`).join('')}${C.vote?.nav ? `<a href="#vote">${esc(C.vote.nav)}</a>` : ''}<a href="#members">Members</a></nav>
   ${C.contact.email ? `<a class="ft-mail" href="mailto:${esc(C.contact.email)}">${esc(C.contact.email)}</a>` : ''}</div>
-  <div class="ft-bot"><span>${esc(F.text)}</span><span>${(F.links || []).map(l => safeUrl(l.url) ? `<a href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${esc(l.label)}</a>` : '').join('')}</span></div></div></footer>`;
+  <div class="ft-bot"><span>${E(['footer', 'text'], F.text)}</span><span><a href="#privacy">Privacy</a>${(F.links || []).map(l => safeUrl(l.url) ? `<a href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${esc(l.label)}</a>` : '').join('')}</span></div></div></footer>`;
 }
+/* ---------- visual editor (owner only; the database refuses anyone else's save) ---------- */
+function startEditing() { S.saved = clone(S.content); S.savedReg = clone(S.reg.content); S.content = clone(S.content); S.draft = S.content; S.editing = true; S.dirty = false; S.regDirty = false; S.hist = []; render(); }
+function stopEditing(discard) { if (discard) { S.content = S.saved; S.reg.content = S.savedReg; } S.editing = false; S.dirty = false; S.regDirty = false; S.draft = clone(S.content); render(); }
+async function saveEditing() {
+  const b = $('#ed-save'); if (b) { b.disabled = true; b.textContent = 'Saving…'; }
+  const { error } = await sb.from('site_content').upsert({ id: 'site', data: S.content });
+  let e2 = null; if (!error && S.regDirty) ({ error: e2 } = await sb.from('registration_settings').update({ content: S.reg.content }).eq('id', 1));
+  if (error || e2) { toast('Could not save: ' + (error || e2).message, true); if (b) { b.disabled = false; b.textContent = 'Save'; } return false; }
+  S.saved = clone(S.content); S.savedReg = clone(S.reg.content); S.dirty = false; S.regDirty = false; toast('\u2705 Saved! Your changes are live.'); render(); return true;
+}
+const snap = () => JSON.stringify({ c: S.content, r: S.reg.content });
+function undoEdit() { const h = S.hist.pop(); if (!h) return toast('Nothing to undo.'); const o = JSON.parse(h); S.content = o.c; S.draft = S.content; S.reg.content = o.r; S.dirty = true; S.regDirty = true; render(); toast('Undone'); }
+function bindEditor() {
+  const st = $('#ed-start'); if (st) st.onclick = startEditing;
+  if (!ED()) return;
+  $$('.ed').forEach(el => {
+    el.contentEditable = 'plaintext-only'; if (el.contentEditable !== 'plaintext-only') el.contentEditable = 'true';
+    el.addEventListener('focus', () => { el._snap = snap(); });
+    el.addEventListener('input', () => { if (el._snap) { S.hist.push(el._snap); el._snap = null; const u = $('#ed-undo'); if (u) u.disabled = false; } const path = JSON.parse(el.dataset.e); const v = el.textContent;
+      if (path[0] === '$reg') { S.reg.content[path[1]] = v; S.regDirty = true; } else setP(S.content, path, v);
+      $$('.ed').forEach(o => { if (o !== el && o.dataset.e === el.dataset.e) o.textContent = v; });
+      if (!S.dirty) { S.dirty = true; const t = $('.edbar .st'); if (t) t.innerHTML = '\u270f\ufe0f Click any words to change them \u00b7 <b>Not saved yet</b>'; } });
+    el.addEventListener('keydown', e => { if (e.key === 'Enter' && !el.closest('.pre,.lead,.pitch')) { e.preventDefault(); el.blur(); } });
+    el.addEventListener('paste', e => { e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain')); });
+  });
+  $$('[data-ei]').forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*';
+    f.onchange = async () => { const file = f.files[0]; if (!file) return; const url = await uploadPublic(file); if (url) { S.hist.push(snap()); setP(S.content, JSON.parse(b.dataset.ei), url); S.dirty = true; render(); } }; f.click(); });
+  $$('[data-edmore]').forEach(b => b.onclick = async e => { e.preventDefault(); e.stopPropagation(); if (S.dirty && !(await saveEditing())) return; S.editing = false; S.draft = clone(S.content); S.adminTab = 'content'; S.adminSec = b.dataset.edmore; go('admin'); });
+  $('#ed-save').onclick = saveEditing; $('#ed-undo').onclick = undoEdit;
+  if ($('#ed-x')) $('#ed-x').onclick = () => { $('.ed-help').remove(); localStorage.setItem('bp_edhelp', '1'); };
+  $('#ed-cancel').onclick = () => { if (!S.dirty || window.confirm('Throw away the changes you haven\u2019t saved?')) stopEditing(true); };
+  $('#ed-done').onclick = async () => { if (S.dirty) { if (!window.confirm('Save your changes before leaving edit mode?')) return; if (!(await saveEditing())) return; } stopEditing(false); };
+}
+document.addEventListener('click', e => { if (S.editing && e.target.closest && e.target.closest('.ed')) { e.preventDefault(); e.stopPropagation(); } }, true);
+window.addEventListener('beforeunload', e => { if (S.editing && S.dirty) { e.preventDefault(); e.returnValue = ''; } });
+
 function adminBar() {
-  if (!isAdmin()) return ''; const open = regOpen(); const r = route();
+  if (!isAdmin()) return '';
+  if (S.editing) return `${localStorage.getItem('bp_edhelp') ? '' : `<div class="ed-help"><b>How to edit</b><ol><li>Click any words with a dotted line and type.</li><li>Press <b>\ud83d\udcf7 Change photo</b> to swap a picture.</li><li>Press the big <b>Save</b> button. That\u2019s it, it\u2019s live.</li></ol><button class="btn sm" id="ed-x">Got it</button></div>`}<div class="abar edbar"><span class="st">\u270f\ufe0f Click any words to change them${S.dirty ? ' \u00b7 <b>Not saved yet</b>' : ''}</span><button id="ed-undo" ${S.hist?.length ? '' : 'disabled'}>\u21a9 Undo</button><button id="ed-save" class="on big">\ud83d\udcbe Save</button><button id="ed-cancel">\u2716 Cancel</button><button id="ed-done">\u2714 Finish</button></div>`; const open = regOpen(); const r = route();
   const onLanding = r === 'landing' || (r === 'home' && showLanding()); const onMain = r === 'home' && !showLanding();
   return `<div class="abar"><span class="st">${open ? '🟢 Registrations open' : '🔴 Closed: main site is live'}</span>
   <button data-view="landing" class="${onLanding ? 'on' : ''}">Landing page</button><button data-view="main" class="${onMain ? 'on' : ''}">Main site</button>
-  <button onclick="location.hash='members'" class="${r === 'members' ? 'on' : ''}">Members</button><button onclick="location.hash='admin'" class="${r === 'admin' ? 'on' : ''}">Admin</button><button data-signout>Sign out</button></div>`;
+  ${r === 'home' || r === 'landing' ? '<button id="ed-start" class="gold">\u270f\ufe0f Edit this page</button>' : ''}<button onclick="location.hash='members'" class="${r === 'members' ? 'on' : ''}">Members</button><button onclick="location.hash='admin'" class="${r === 'admin' ? 'on' : ''}">Admin</button><button data-signout>Sign out</button></div>`;
 }
 function notConfigured() {
   return `<div class="land"><div class="top"><img src="/assets/logo.png" alt="Bikini Pickleball"></div><div class="wrap center"><h1 style="font-size:48px">Almost there</h1>
@@ -221,13 +264,13 @@ function landingPage() {
   const fld = (k, type, extra = '') => f[k]?.on === false ? '' : `<div class="fld"><label for="f-${k}">${esc(f[k]?.label || k)}${f[k]?.required ? ' *' : ''}</label><input id="f-${k}" name="${k}" type="${type}" ${f[k]?.required ? 'required' : ''} ${extra}></div>`;
   const open = regOpen();
   return `<div class="land"><div class="top"><img src="${logo()}" alt="Bikini Pickleball"></div>
-  <div class="body"><div class="reveal"><span class="eyebrow">${esc(L.eyebrow)}</span><h1>${esc(c.headline)}</h1><p class="pitch">${esc(c.pitch)}</p>
-   ${open ? `<div class="muted" style="color:var(--c);opacity:.75;font-size:13px;text-transform:uppercase;letter-spacing:.12em">${esc(L.countdown_label)}</div>
+  <div class="body"><div class="reveal"><span class="eyebrow">${E(['landing', 'eyebrow'], L.eyebrow)}</span><h1>${E(['$reg', 'headline'], c.headline)}</h1><p class="pitch">${E(['$reg', 'pitch'], c.pitch)}</p>
+   ${open ? `<div class="muted" style="color:var(--c);opacity:.75;font-size:13px;text-transform:uppercase;letter-spacing:.12em">${E(['landing', 'countdown_label'], L.countdown_label)}</div>
    <div class="cd" id="cd"><div><b data-u="d">0</b><span>Days</span></div><div><b data-u="h">0</b><span>Hours</span></div><div><b data-u="m">0</b><span>Mins</span></div><div><b data-u="s">0</b><span>Secs</span></div></div>
    <p style="opacity:.75;font-size:14px">Closes ${esc(fmtSG(R.closes_at))}</p>` : ''}
-   ${c.note ? `<p style="opacity:.8;font-size:14px;margin-top:20px">${esc(c.note)}</p>` : ''}
-   ${L.members_cta ? `<div style="margin-top:26px;padding-top:20px;border-top:1px solid rgba(255,255,255,.15)"><p style="opacity:.85;font-size:15px;margin:0 0 12px">${esc(L.members_cta_text)}</p><div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn gold" href="#join">${esc(L.members_cta)}</a><a class="btn ghost" href="#account">Sign in</a></div></div>` : ''}</div>
-  <div class="form reveal" id="form-box">${open ? `<h3>${esc(L.form_title)}</h3><form id="reg-form" novalidate>
+   ${c.note || ED() ? `<p style="opacity:.8;font-size:14px;margin-top:20px">${E(['$reg', 'note'], c.note)}</p>` : ''}
+   ${L.members_cta ? `<div style="margin-top:26px;padding-top:20px;border-top:1px solid rgba(255,255,255,.15)"><p style="opacity:.85;font-size:15px;margin:0 0 12px">${E(['landing', 'members_cta_text'], L.members_cta_text)}</p><div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn gold" href="#join">${E(['landing', 'members_cta'], L.members_cta)}</a><a class="btn ghost" href="#account">Sign in</a></div></div>` : ''}</div>
+  <div class="form reveal" id="form-box">${open ? `<h3>${E(['landing', 'form_title'], L.form_title)}</h3><form id="reg-form" novalidate>
    ${fld('name', 'text', 'autocomplete="name" maxlength="120"')}${fld('email', 'email', 'autocomplete="email" maxlength="254"')}
    <div class="row2">${fld('mobile', 'tel', 'autocomplete="tel" maxlength="40"')}${fld('dob', 'date', `max="${new Date().toISOString().slice(0, 10)}"`)}</div>
    <div class="row2">${fld('nationality', 'text', 'maxlength="80"')}${fld('residence', 'text', 'maxlength="80"')}</div>
@@ -236,7 +279,7 @@ function landingPage() {
    <label class="chk"><input type="checkbox" name="consent" required> ${esc(c.consent)}</label>
    <div id="reg-msg"></div><button class="btn" style="width:100%;margin-top:6px" type="submit">${esc(c.button)}</button></form>`
    : `<div class="done"><div class="big">🏓</div><h3>Registrations are closed</h3></div>`}</div></div>
-  <div class="links"><a href="#members">${esc(L.members_link)}</a></div></div>`;
+  <div class="links"><a href="#members">${E(['landing', 'members_link'], L.members_link)}</a></div></div>`;
 }
 function bindLanding() {
   const form = $('#reg-form'); const f = S.reg.content.fields;
@@ -275,55 +318,59 @@ function mainSite() {
   const C = S.content; const R = { hero, about, format, prize, players, schedule, watch, gallery, sponsors, faq, members_teaser, contact };
   return header() + C.order.filter(k => C[k]?.on && R[k]).map(k => R[k](C[k], k)).join('') + footer();
 }
-const sec = (k, cls, inner) => `<section class="s ${cls}" id="s-${k}"><div class="wrap reveal">${inner}</div></section>`;
-const head = (x, light) => `<div class="sh">${x.eyebrow ? `<span class="eyebrow">${esc(x.eyebrow)}</span>` : ''}<h2 class="big ${light ? 'light' : ''}">${esc(x.title)}</h2></div>`;
+const ED = () => !!S.editing && isAdmin();
+function E(path, v) { return ED() ? `<span class="ed" data-e="${esc(JSON.stringify(path))}" title="Click to edit">${esc(v ?? '')}</span>` : esc(v ?? ''); }
+function EI(path, label) { return ED() ? `<button type="button" class="ed-img" data-ei="${esc(JSON.stringify(path))}">📷 ${esc(label || 'Change photo')}</button>` : ''; }
+function EM(k) { return ED() ? `<button type="button" class="ed-more" data-edmore="${esc(k)}">⚙ More options for ${esc(SEC_NAMES[k] || k)}</button>` : ''; }
+const sec = (k, cls, inner) => `<section class="s ${cls}" id="s-${k}">${EM(k)}<div class="wrap reveal">${inner}</div></section>`;
+const head = (x, light, k) => `<div class="sh">${x.eyebrow || ED() ? `<span class="eyebrow">${E([k, 'eyebrow'], x.eyebrow)}</span>` : ''}<h2 class="big ${light ? 'light' : ''}">${E([k, 'title'], x.title)}</h2></div>`;
 function hero(x) {
   const media = x.video ? (ytId(x.video) ? `<img src="https://i.ytimg.com/vi/${ytId(x.video)}/maxresdefault.jpg" alt="">` : /\.(mp4|webm)(\?|$)/i.test(x.video) ? `<video src="${esc(safeUrl(x.video))}" autoplay muted loop playsinline></video>` : '') : '';
   const img = !media && x.image ? `<img src="${esc(safeUrl(x.image))}" alt="">` : '';
-  const tick = x.ticker_on === false ? [] : (x.ticker || []).filter(t => t.text); const spd = { Slow: 50, Normal: 30, Fast: 16 }[x.ticker_speed] || 30; const tk = tick.map(t => `<span>${esc(t.text)}</span><i>●</i>`).join('');
-  return `<section class="hero" id="s-hero"><div class="wrap"><div class="hero-head reveal">${x.eyebrow ? `<span class="eyebrow">${esc(x.eyebrow)}</span>` : ''}<h1>${esc(x.title)}</h1></div>
-  <div class="hero-card reveal ${media || img ? '' : 'plain'}">${media || img || `<div class="hero-art"><svg class="court" viewBox="0 0 1000 500" preserveAspectRatio="none" aria-hidden="true"><rect x="60" y="40" width="880" height="420" rx="4"/><line x1="500" y1="40" x2="500" y2="460"/><line x1="360" y1="40" x2="360" y2="460"/><line x1="640" y1="40" x2="640" y2="460"/><line x1="60" y1="250" x2="360" y2="250"/><line x1="640" y1="250" x2="940" y2="250"/></svg></div>`}<div class="hero-ov">
-   <p>${esc(x.subtitle)}</p><div class="ctas">${x.button ? `<a class="btn gold" href="#" ${x.video ? 'data-herovid' : `data-go="${esc(x.button_link)}"`}>${x.video ? '▶ ' : ''}${esc(x.button)}</a>` : ''}${x.button2 ? `<a class="btn glass" href="#" data-go="${esc(x.button2_link)}">${esc(x.button2)}</a>` : ''}</div></div></div></div>
+  const tick = x.ticker_on === false ? [] : (x.ticker || []).filter(t => t.text); const spd = { Slow: 50, Normal: 30, Fast: 16 }[x.ticker_speed] || 30; const tk = (x.ticker || []).map((t, i) => t.text && x.ticker_on !== false ? `<span>${E(['hero', 'ticker', i, 'text'], t.text)}</span><i>●</i>` : '').join('');
+  return `<section class="hero" id="s-hero"><div class="wrap">${EM('hero')}<div class="hero-head reveal">${x.eyebrow || ED() ? `<span class="eyebrow">${E(['hero', 'eyebrow'], x.eyebrow)}</span>` : ''}<h1>${E(['hero', 'title'], x.title)}</h1></div>
+  <div class="hero-card reveal ${media || img ? '' : 'plain'}">${media || img || `<div class="hero-art"><svg class="court" viewBox="0 0 1000 500" preserveAspectRatio="none" aria-hidden="true"><rect x="60" y="40" width="880" height="420" rx="4"/><line x1="500" y1="40" x2="500" y2="460"/><line x1="360" y1="40" x2="360" y2="460"/><line x1="640" y1="40" x2="640" y2="460"/><line x1="60" y1="250" x2="360" y2="250"/><line x1="640" y1="250" x2="940" y2="250"/></svg></div>`}${EI(['hero', 'image'], x.image ? 'Change photo' : 'Add a photo')}<div class="hero-ov">
+   <p>${E(['hero', 'subtitle'], x.subtitle)}</p><div class="ctas">${x.button ? `<a class="btn gold" href="#" ${x.video ? 'data-herovid' : `data-go="${esc(x.button_link)}"`}>${x.video ? '▶ ' : ''}${E(['hero', 'button'], x.button)}</a>` : ''}${x.button2 ? `<a class="btn glass" href="#" data-go="${esc(x.button2_link)}">${E(['hero', 'button2'], x.button2)}</a>` : ''}</div></div></div></div>
   ${tick.length ? `<div class="ticker" aria-hidden="true"><div class="tk-in" style="animation-duration:${spd}s">${tk}${tk}${tk}${tk}</div></div>` : ''}</section>`;
 }
 function about(x, k) {
-  return sec(k, 'about', `<div class="grid2"><div>${head(x)}${(x.badges || []).length ? `<div class="badges">${x.badges.map(b => `<div class="badge"><span>${esc(b.icon)}</span>${esc(b.text)}</div>`).join('')}</div>` : ''}<p class="lead pre">${esc(x.body)}</p></div>
-  <div class="blob">${x.image ? `<img src="${esc(safeUrl(x.image))}" alt="">` : `<div class="about-art"><svg class="court" viewBox="0 0 500 1000" preserveAspectRatio="none" aria-hidden="true"><rect x="40" y="60" width="420" height="880" rx="4"/><line x1="40" y1="500" x2="460" y2="500"/><line x1="40" y1="360" x2="460" y2="360"/><line x1="40" y1="640" x2="460" y2="640"/><line x1="250" y1="60" x2="250" y2="360"/><line x1="250" y1="640" x2="250" y2="940"/></svg><img src="/assets/logo.png" alt=""></div>`}</div></div>`);
+  return sec(k, 'about', `<div class="grid2"><div>${head(x, false, k)}${(x.badges || []).length ? `<div class="badges">${x.badges.map((b, i) => `<div class="badge"><span>${E([k, 'badges', i, 'icon'], b.icon)}</span>${E([k, 'badges', i, 'text'], b.text)}</div>`).join('')}</div>` : ''}<p class="lead pre">${E([k, 'body'], x.body)}</p></div>
+  <div class="blob">${EI([k, 'image'], x.image ? 'Change photo' : 'Add a photo')}${x.image ? `<img src="${esc(safeUrl(x.image))}" alt="">` : `<div class="about-art"><svg class="court" viewBox="0 0 500 1000" preserveAspectRatio="none" aria-hidden="true"><rect x="40" y="60" width="420" height="880" rx="4"/><line x1="40" y1="500" x2="460" y2="500"/><line x1="40" y1="360" x2="460" y2="360"/><line x1="40" y1="640" x2="460" y2="640"/><line x1="250" y1="60" x2="250" y2="360"/><line x1="250" y1="640" x2="250" y2="940"/></svg><img src="/assets/logo.png" alt=""></div>`}</div></div>`);
 }
-function format(x, k) { return sec(k, 'alt', `${head(x)}<div class="cards">${(x.items || []).map(i => `<div class="card"><div class="ic">${esc(i.icon)}</div><h3>${esc(i.title)}</h3><p class="pre">${esc(i.text)}</p></div>`).join('')}</div>`); }
+function format(x, k) { return sec(k, 'alt', `${head(x, false, k)}<div class="cards">${(x.items || []).map((i, n) => `<div class="card"><div class="ic">${E([k, 'items', n, 'icon'], i.icon)}</div><h3>${E([k, 'items', n, 'title'], i.title)}</h3><p class="pre">${E([k, 'items', n, 'text'], i.text)}</p></div>`).join('')}</div>`); }
 function prize(x, k) {
   const p = S.prize || { current_amount: 0, target_amount: 1, currency: 'SGD', season: '' }; const w = Math.min(100, Math.round(p.current_amount / p.target_amount * 100));
-  return sec(k, 'dark', `${head(x, true)}<p class="lead" style="margin:14px auto 26px">${esc(x.text)}</p><div class="prize-amt">${esc(money(p.current_amount, p.currency))}</div>
+  return sec(k, 'dark', `${head(x, true, k)}<p class="lead" style="margin:14px auto 26px">${E([k, 'text'], x.text)}</p><div class="prize-amt">${esc(money(p.current_amount, p.currency))}</div>
   <div class="bar"><i data-w="${w}"></i></div><div style="opacity:.8;font-size:14px">${w}% of the ${esc(money(p.target_amount, p.currency))} target${p.season ? ' · ' + esc(p.season) : ''}</div>
   ${x.show_items && S.prizeItems.length ? `<div class="prize-list">${S.prizeItems.map(i => `<div><span>${esc(i.label)}</span><b>${esc(money(i.amount, p.currency))}</b></div>`).join('')}</div>` : ''}`);
 }
 function players(x, k) {
   const it = x.items || [];
-  return sec(k, '', `${head(x)}${x.intro ? `<p class="lead pre" style="margin-top:14px">${esc(x.intro)}</p>` : ''}${it.length ? `<div class="players">${it.map((p, i) => `<button class="player" data-player="${i}">${p.photo ? `<img src="${esc(safeUrl(p.photo))}" alt="${esc(p.name)}" loading="lazy">` : `<div class="ph">BP</div>`}<div class="cap"><b>${esc(p.name)}</b><span>${esc(p.tagline || '')}</span></div></button>`).join('')}</div>` : `<div class="empty">${esc(x.empty)}</div>`}`);
+  return sec(k, '', `${head(x, false, k)}${x.intro || ED() ? `<p class="lead pre" style="margin-top:14px">${E([k, 'intro'], x.intro)}</p>` : ''}${it.length ? `<div class="players">${it.map((p, i) => `<button class="player" data-player="${i}">${p.photo ? `<img src="${esc(safeUrl(p.photo))}" alt="${esc(p.name)}" loading="lazy">` : `<div class="ph">BP</div>`}<div class="cap"><b>${esc(p.name)}</b><span>${esc(p.tagline || '')}</span></div></button>`).join('')}</div>` : `<div class="empty">${E([k, 'empty'], x.empty)}</div>`}`);
 }
 function schedule(x, k) {
   const it = x.items || [];
-  return sec(k, 'alt', `<div class="row-head">${head(x)}${it.length > 1 ? `<div class="car-btns"><button class="cbtn" data-car="-1" aria-label="Previous">← Prev</button><button class="cbtn" data-car="1" aria-label="Next">Next →</button></div>` : ''}</div>
-  ${it.length ? `<div class="car" id="car">${it.map(e => `<article class="ev">${e.image ? `<img src="${esc(safeUrl(e.image))}" alt="" loading="lazy">` : '<div class="ev-art"></div>'}<span class="date">${esc(e.date)}</span><div class="ev-body"><h3>${esc(e.title)}</h3>${e.location ? `<div class="loc">📍 ${esc(e.location)}</div>` : ''}${e.details ? `<p class="pre">${esc(e.details)}</p>` : ''}${safeUrl(e.link) ? `<a class="btn gold sm" href="${esc(safeUrl(e.link))}" target="_blank" rel="noopener">${esc(e.link_label || 'Details')}</a>` : ''}</div></article>`).join('')}</div>` : `<div class="empty">${esc(x.empty)}</div>`}`);
+  return sec(k, 'alt', `<div class="row-head">${head(x, false, k)}${it.length > 1 ? `<div class="car-btns"><button class="cbtn" data-car="-1" aria-label="Previous">← Prev</button><button class="cbtn" data-car="1" aria-label="Next">Next →</button></div>` : ''}</div>
+  ${it.length ? `<div class="car" id="car">${it.map((e, n) => `<article class="ev">${e.image ? `<img src="${esc(safeUrl(e.image))}" alt="" loading="lazy">` : '<div class="ev-art"></div>'}<span class="date">${E([k, 'items', n, 'date'], e.date)}</span><div class="ev-body"><h3>${E([k, 'items', n, 'title'], e.title)}</h3>${e.location ? `<div class="loc">📍 ${esc(e.location)}</div>` : ''}${e.details ? `<p class="pre">${esc(e.details)}</p>` : ''}${safeUrl(e.link) ? `<a class="btn gold sm" href="${esc(safeUrl(e.link))}" target="_blank" rel="noopener">${esc(e.link_label || 'Details')}</a>` : ''}</div></article>`).join('')}</div>` : `<div class="empty">${E([k, 'empty'], x.empty)}</div>`}`);
 }
 function watch(x, k) {
   const it = x.items || []; const cats = [...new Set(it.map(v => (v.category || '').trim()).filter(Boolean))];
-  if (!it.length) return sec(k, 'dark', `${head(x, true)}<div class="empty light">${esc(x.empty)}</div>`);
+  if (!it.length) return sec(k, 'dark', `${head(x, true, k)}<div class="empty light">${E([k, 'empty'], x.empty)}</div>`);
   const [f, ...rest] = it;
   const card = (v, i, cls) => `<button class="vid ${cls}" data-vid="${i}" data-c="${esc((v.category || '').trim())}">${thumbOf(v) ? `<img src="${esc(safeUrl(thumbOf(v)))}" alt="" loading="lazy">` : ''}<div class="play">▶</div><div class="t">${v.category ? `<small>${esc(v.category)}</small>` : ''}${esc(v.title)}</div></button>`;
-  return sec(k, 'dark', `<div class="row-head">${head(x, true)}${x.intro ? `<p class="lead" style="max-width:420px;opacity:.85">${esc(x.intro)}</p>` : ''}</div>
+  return sec(k, 'dark', `<div class="row-head">${head(x, true, k)}${x.intro || ED() ? `<p class="lead" style="max-width:520px;opacity:.85">${E([k, 'intro'], x.intro)}</p>` : ''}</div>
   ${cats.length ? `<div class="chips vchips"><button class="chip on" data-cat="">All</button>${cats.map(c => `<button class="chip" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}
   <div class="vwrap">${card(f, 0, 'feat')}${rest.length ? `<div class="vids">${rest.map((v, i) => card(v, i + 1, '')).join('')}</div>` : ''}</div>`);
 }
-function gallery(x, k) { const it = x.items || []; return it.length ? sec(k, 'alt', `${head(x)}<div class="gal">${it.map((g, i) => `<button data-gal="${i}"><img src="${esc(safeUrl(g.image))}" alt="${esc(g.caption || '')}" loading="lazy"></button>`).join('')}</div>`) : ''; }
-function sponsors(x, k) { const it = x.items || []; return it.length ? sec(k, '', `<div class="center">${head(x)}</div><div class="sponsors">${it.map(s => `<a ${safeUrl(s.url) ? `href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener"` : ''} title="${esc(s.name)}">${s.logo ? `<img src="${esc(safeUrl(s.logo))}" alt="${esc(s.name)}">` : `<b>${esc(s.name)}</b>`}</a>`).join('')}</div>`) : ''; }
-function faq(x, k) { return sec(k, 'alt', `${head(x)}<div class="faq">${(x.items || []).map(q => `<details><summary>${esc(q.q)}</summary><p>${esc(q.a)}</p></details>`).join('')}</div>`); }
-function members_teaser(x, k) { return sec(k, 'cta', `<div class="cta-card"><div>${head(x, true)}<p class="lead">${esc(x.text)}</p></div><div class="cta-act"><a class="btn gold" href="${S.session ? '#members' : '#join'}">${esc(x.button)}</a>${S.session ? '' : '<a class="btn glass" href="#account">Sign in</a>'}</div></div>`); }
+function gallery(x, k) { const it = x.items || []; return it.length ? sec(k, 'alt', `${head(x, false, k)}<div class="gal">${it.map((g, i) => `<button data-gal="${i}"><img src="${esc(safeUrl(g.image))}" alt="${esc(g.caption || '')}" loading="lazy"></button>`).join('')}</div>`) : ''; }
+function sponsors(x, k) { const it = x.items || []; return it.length ? sec(k, '', `<div class="center">${head(x, false, k)}</div><div class="sponsors">${it.map(s => `<a ${safeUrl(s.url) ? `href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener"` : ''} title="${esc(s.name)}">${s.logo ? `<img src="${esc(safeUrl(s.logo))}" alt="${esc(s.name)}">` : `<b>${esc(s.name)}</b>`}</a>`).join('')}</div>`) : ''; }
+function faq(x, k) { return sec(k, 'alt', `${head(x, false, k)}<div class="faq">${(x.items || []).map((q, n) => `<details ${ED() ? 'open' : ''}><summary>${E([k, 'items', n, 'q'], q.q)}</summary><p>${E([k, 'items', n, 'a'], q.a)}</p></details>`).join('')}</div>`); }
+function members_teaser(x, k) { return sec(k, 'cta', `<div class="cta-card"><div>${head(x, true, k)}<p class="lead">${E([k, 'text'], x.text)}</p></div><div class="cta-act"><a class="btn gold" href="${S.session ? '#members' : '#join'}">${E([k, 'button'], x.button)}</a>${S.session ? '' : '<a class="btn glass" href="#account">Sign in</a>'}</div></div>`); }
 function contact(x, k) {
   const l = []; if (x.email) l.push(`<a class="btn" href="mailto:${esc(x.email)}">✉ ${esc(x.email)}</a>`);
   const soc = (u, n, base) => { if (!u) return; const url = /^https?:/.test(u) ? u : base + u.replace(/^@/, ''); l.push(`<a class="btn ghost" style="color:var(--p)" href="${esc(safeUrl(url))}" target="_blank" rel="noopener">${n}</a>`); };
   soc(x.instagram, 'Instagram', 'https://instagram.com/'); soc(x.tiktok, 'TikTok', 'https://tiktok.com/@'); soc(x.youtube, 'YouTube', 'https://youtube.com/@');
-  return sec(k, '', `${head(x)}<p class="lead pre" style="margin-top:14px">${esc(x.text)}</p><div class="socials">${l.join('')}</div>`);
+  return sec(k, '', `${head(x, false, k)}<p class="lead pre" style="margin-top:14px">${E([k, 'text'], x.text)}</p><div class="socials">${l.join('')}</div>`);
 }
 function bindMainInteractions() {
   const C = S.content;
@@ -493,6 +540,7 @@ const SCHEMA = {
   footer: { label: 'Footer', fields: [T('text', 'Footer text'), LIST('links', 'Footer links', [T('label', 'Text'), T('url', 'Link')], 'label')] },
   members: { label: 'Members page text', fields: [TI, TA('intro', 'Text for signed-out visitors'), TA('pending', 'Text while waiting for approval'), T('empty', 'Text when there are no posts')] },
   nav_join: { label: 'Join button (top menu)', fields: [T('label', 'Button text')] },
+  privacy: { label: 'Privacy policy page', fields: [TI, TA('body', 'Policy text')] },
   vote: { label: 'Fan Vote page text', note: 'The polls themselves are in the "Fan vote & polls" tab.', fields: [NAV, EB, TI, TA('intro', 'Intro'), TA('signin', 'Text for visitors who are not members'), T('empty', 'Text when no polls are running')] },
   account: { label: 'Sign-in page text', fields: [TI, TA('intro', 'Intro')] },
   landing: { label: 'Landing page extras', fields: [EB, T('countdown_label', 'Countdown label'), T('form_title', 'Form title'), TA('success', 'Message after signing up'), TA('duplicate', 'Message if already registered'), T('members_cta', 'Members button text (leave empty to hide)'), T('members_cta_text', 'Text above the members button'), T('members_link', 'Members link text')], note: 'Headline, pitch and form wording are under Registration.' }
