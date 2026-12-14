@@ -567,3 +567,21 @@ td.ans{font-size:12px;max-width:240px}
 .sh-tog{display:flex;gap:8px;align-items:center;font-size:13px;font-weight:600;color:#2b0a14;background:#fbf3e6;padding:6px 10px;border-radius:10px;cursor:pointer}
 
 @media(max-width:600px){.adm main{padding:18px 14px 120px}}
+/* phone and tablet fixes (full-site mobile testing) */
+.hero-card,.land .body>*,.land .reveal{min-width:0}
+.hero-card{max-width:100%}
+.land h1{font-size:clamp(40px,11vw,92px);overflow-wrap:break-word}
+.hero h1{overflow-wrap:break-word}
+@media(max-width:380px){.hero h1{font-size:44px}.land .body{padding-left:16px;padding-right:16px}.form{padding:22px 16px}}
+@media(max-width:760px){input:not([type=checkbox]):not([type=radio]):not([type=color]),select,textarea{font-size:16px!important}}
+#code-links .linkb{padding:12px 6px;display:inline-block}
+table.t input[type=checkbox]{width:24px;height:24px;accent-color:var(--p)}
+table.t select{min-height:38px;padding:4px 6px}
+.cal{max-width:100%;box-sizing:border-box}.cal .g{grid-template-columns:repeat(7,minmax(0,38px))}
+.cd div{flex:1 1 0;min-width:0;max-width:96px}
+@media(max-width:380px){.cd{gap:6px}.cd b{font-size:32px}.cd span{font-size:10px;letter-spacing:.06em}}
+@media(max-width:480px){.edbar{padding:6px;gap:5px;bottom:8px}.edbar .st{font-size:12px;line-height:1.3}.edbar button,.edbar button.big{padding:9px 11px!important;font-size:13px!important}}
+body.editing{padding-bottom:170px}
+.lg-tools{flex-wrap:wrap}
+@media(max-width:400px){.sh-grid{grid-template-columns:1fr}}
+.sh-m:has(.lg-tools) .sh-badge{top:auto;bottom:10px}
