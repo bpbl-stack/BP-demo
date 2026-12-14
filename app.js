@@ -140,7 +140,7 @@ async function loadProfile() {
 /* ---------- router ---------- */
 function route() { const h = location.hash.replace(/^#\/?/, '').split('?')[0]; return h || 'home'; }
 function go(r) { if (location.hash === '#' + r) render(); else location.hash = r; }
-window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { closeModal(); render(); window.scrollTo(0, 0); });
 
 function render() { renderInner(); try { afterRender(); } catch (e) { /* analytics never breaks the page */ } }
 /* privacy-friendly analytics: random id in localStorage, no cookies, owner not counted */
@@ -196,7 +196,7 @@ function after(r) {
   if ((r === 'members' || r === 'join') && isMember()) loadPosts();
   if (r === 'vote') loadPolls('vote', $('#polls'));
   if (r === 'lounge' && isMember() && $('#lounge')) loadLounge();
-  if (r === 'shop' && isMember() && $('#shop')) loadShop();
+  if (r === 'shop' && $('#shop')) loadShop();
   const ok21 = $('#ok21'); if (ok21) ok21.onclick = () => { localStorage.setItem('bp_21', '1'); render(); };
   if (r === 'admin' && isAdmin()) bindAdmin();
   if (r === 'check') runChecks();
@@ -219,16 +219,16 @@ function header() {
   const C = S.content; const items = C.order.filter(k => C[k]?.on && C[k]?.nav).map(k => [k, C[k].nav]);
   const ann = C.announcement.on && C.announcement.text ? `<div class="annc">${esc(C.announcement.text)} ${C.announcement.link ? `<a href="#" data-go="${esc(C.announcement.link)}">${esc(C.announcement.link_label || 'More')}</a>` : ''}</div>` : '';
   const acct = S.session ? `<a class="pill-btn ghost" href="#account">Account</a>` : `<a class="pill-btn ghost hide-xs" href="#account">Sign in</a><a class="pill-btn gold" href="#join">${esc(C.nav_join?.label || 'Join')}</a>`;
-  const links = showLanding() ? [] : [...items.slice(0, 5), ...(C.vote?.nav ? [['vote', C.vote.nav]] : []), ...items.slice(5)];
+  const links = showLanding() ? [] : [...items.slice(0, 5), ...(C.vote?.nav ? [['vote', C.vote.nav]] : []), ['shop', 'Shop'], ...items.slice(5)];
   return `${ann}<header class="hdr"><div class="pill"><a class="logo" href="#" data-go="top"><img src="${logo()}" alt="Bikini Pickleball"></a>
-  <nav class="inline">${links.slice(0, 7).map(([k, l]) => `<a href="#" data-go="${k}">${esc(l)}</a>`).join('')}</nav>
+  <nav class="inline">${links.slice(0, 8).map(([k, l]) => `<a href="#" data-go="${k}">${esc(l)}</a>`).join('')}</nav>
   <div class="acts">${acct}<button class="menu-t" aria-label="Open menu"><span></span><span></span></button></div></div></header>
   <div class="ovl" hidden><button class="ovl-x" aria-label="Close menu">×</button><nav>${links.map(([k, l], i) => `<a href="#" data-go="${k}" style="--i:${i}">${esc(l)}</a>`).join('')}<a href="#members" style="--i:${links.length}">Members’ Club</a>${S.session ? '' : `<a href="#account" style="--i:${links.length + 1}">Sign in</a>`}</nav>
   <div class="ovl-ft">${S.content.contact.email ? `<a href="mailto:${esc(S.content.contact.email)}">${esc(S.content.contact.email)}</a>` : ''}</div></div>`;
 }
 function footer() {
   const F = S.content.footer, C = S.content; const items = C.order.filter(k => C[k]?.on && C[k]?.nav);
-  return `<footer class="ft"><div class="wrap"><div class="ft-top"><img src="${logo()}" alt="Bikini Pickleball"><nav>${items.map(k => `<a href="#" data-go="${k}">${esc(C[k].nav)}</a>`).join('')}${C.vote?.nav ? `<a href="#vote">${esc(C.vote.nav)}</a>` : ''}<a href="#members">Members</a></nav>
+  return `<footer class="ft"><div class="wrap"><div class="ft-top"><img src="${logo()}" alt="Bikini Pickleball"><nav>${items.map(k => `<a href="#" data-go="${k}">${esc(C[k].nav)}</a>`).join('')}${C.vote?.nav ? `<a href="#vote">${esc(C.vote.nav)}</a>` : ''}<a href="#shop">Shop</a><a href="#members">Members</a></nav>
   ${C.contact.email ? `<a class="ft-mail" href="mailto:${esc(C.contact.email)}">${esc(C.contact.email)}</a>` : ''}</div>
   <div class="ft-bot"><span>${E(['footer', 'text'], F.text)}</span><span><a href="#privacy">Privacy</a>${(F.links || []).map(l => safeUrl(l.url) ? `<a href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${esc(l.label)}</a>` : '').join('')}</span></div></div></footer>`;
 }
@@ -591,95 +591,109 @@ function loungePage() {
   if (!localStorage.getItem('bp_21')) { const L = S.lounge || LOUNGE; return `<div class="page"><div class="wrap">${memberTabs('lounge')}<div class="lock gate"><div class="ic">🌶️</div><h2 style="color:var(--p)">${esc(L.title)}</h2><p class="lead" style="margin:12px auto 24px">${esc(L.warning)}</p><button class="btn gold" id="ok21">I’m 21+, let me in</button> <a class="btn ghost" style="color:var(--p)" href="#members">Back to the feed</a></div></div></div>`; }
   return `<div class="page dark-page"><div class="wrap">${memberTabs('lounge')}<div id="lounge"><p class="center muted">Loading…</p></div></div></div>${footer()}`;
 }
-/* members-only shop */
-const SHOP = { title: 'Members’ Shop', intro: 'Exclusive drops for club members only.', empty: 'The first drop is coming soon.', products: [] };
-function shopPage() {
-  if (!S.session || !isMember()) return membersPage(false);
-  return `<div class="page"><div class="wrap">${memberTabs('shop')}<div id="shop"><p class="center muted">Loading…</p></div></div></div>${footer()}`;
-}
+/* shop: everyone can browse; members buy, and guests can buy items marked for guests */
+const SHOP = { title: 'The Shop', intro: 'Official Bikini Pickleball drops. Some pieces are members only.', empty: 'The first drop is coming soon.', products: [] };
+function shopPage() { return `<div class="page"><div class="wrap">${S.session && isMember() ? memberTabs('shop') : ''}<div id="shop"><p class="center muted">Loading…</p></div></div></div>${cartFab()}${footer()}`; }
+const cartGet = () => { try { return JSON.parse(localStorage.getItem('bp_cart') || '[]'); } catch (e) { return []; } };
+const cartSet = c => { localStorage.setItem('bp_cart', JSON.stringify(c.slice(0, 30))); const f = $('#cart-fab'); if (f) { const n = c.reduce((a, b) => a + b.qty, 0); f.hidden = !n; f.querySelector('b').textContent = n; } };
+function cartFab() { const n = cartGet().reduce((a, b) => a + b.qty, 0); return `<button type="button" class="cart-fab" id="cart-fab" ${n ? '' : 'hidden'}>🛒 Cart <b>${n}</b></button>`; }
+const priceNum = p => { const n = parseFloat(String(p || '').replace(/[^0-9.]/g, '')); return isNaN(n) ? 0 : n; };
+const priceCur = p => (String(p || '').replace(/[0-9.,\s]/g, '').trim() || 'SGD');
 async function loadShop() {
-  const { data } = await sb.from('members_content').select('data').eq('id', 'shop').maybeSingle();
+  const { data } = await sb.from('site_content').select('data').eq('id', 'shop').maybeSingle();
   S.shop = { ...SHOP, ...(data?.data || {}) }; S.shEdit = false; drawShop();
+  const f = $('#cart-fab'); if (f) f.onclick = cartModal;
 }
+function canBuy(p) { return !!p.guest || (S.session && isMember()); }
 async function drawShop() {
   const box = $('#shop'); if (!box) return; const P = S.shop; const ed = S.shEdit && isAdmin(); const items = ed ? S.shDraft : (P.products || []);
-  const paths = [...new Set(items.map(i => i.image).filter(x => x && !/^https?:/.test(x)))]; const urls = S.shUrls = S.shUrls || {};
-  const need = paths.filter(x => !urls[x]); if (need.length) { const { data } = await sb.storage.from('members-media').createSignedUrls(need, 3600); (data || []).forEach(x => { if (x.signedUrl) urls[x.path] = x.signedUrl; }); }
-  const src = x => !x ? '' : /^https?:/.test(x) ? safeUrl(x) : urls[x] || '';
-  const ce = (i, f, v, ph, cls = '') => ed ? `<span class="sh-ed ${cls}" contenteditable="true" data-shf="${f}" data-i="${i}" data-ph="${esc(ph)}">${esc(v || '')}</span>` : esc(v || '');
+  const src = x => x && /^https?:/.test(x) ? safeUrl(x) : '';
+  const ce = (i, f, v, ph) => ed ? `<span class="sh-ed" contenteditable="true" data-shf="${f}" data-i="${i}" data-ph="${esc(ph)}">${esc(v || '')}</span>` : esc(v || '');
+  const action = (p, i) => p.sold_out ? '<button class="btn sm" disabled>Sold out</button>'
+    : canBuy(p) ? `${(p.options || '').trim() ? `<select class="sh-opt" data-opt="${i}">${p.options.split(',').map(o => o.trim()).filter(Boolean).map(o => `<option>${esc(o)}</option>`).join('')}</select>` : ''}<button type="button" class="btn gold sm" data-shadd="${i}">＋ Add to cart</button>`
+    : `<a class="btn sm" href="#join">🔒 Members only · Join to buy</a>`;
   const card = (p, i) => `<article class="sh-item ${p.sold_out ? 'sold' : ''}">
-    <div class="sh-m">${src(p.image) ? `<img src="${esc(src(p.image))}" alt="" loading="lazy">` : '<div class="sh-ph">🛍️</div>'}${p.sold_out ? '<span class="sh-badge">Sold out</span>' : ''}
-     ${ed ? `<div class="lg-tools"><button type="button" data-shmv="-1" data-i="${i}" ${i ? '' : 'disabled'} aria-label="Move earlier">←</button><button type="button" data-shmv="1" data-i="${i}" ${i < items.length - 1 ? '' : 'disabled'} aria-label="Move later">→</button><button type="button" data-shimg="${i}">📷 Photo</button><button type="button" data-shset="${i}">⚙ Sizes & payment</button><button type="button" class="del" data-shdel="${i}" aria-label="Delete">✕</button></div>` : ''}</div>
+    <div class="sh-m">${src(p.image) ? `<img src="${esc(src(p.image))}" alt="" loading="lazy">` : '<div class="sh-ph">🛍️</div>'}${p.sold_out ? '<span class="sh-badge">Sold out</span>' : !p.guest ? '<span class="sh-badge mo">Members only</span>' : ''}
+     ${ed ? `<div class="lg-tools"><button type="button" data-shmv="-1" data-i="${i}" ${i ? '' : 'disabled'} aria-label="Move earlier">←</button><button type="button" data-shmv="1" data-i="${i}" ${i < items.length - 1 ? '' : 'disabled'} aria-label="Move later">→</button><button type="button" data-shimg="${i}">📷 Photo</button><button type="button" data-shset="${i}">⚙ Options</button><button type="button" class="del" data-shdel="${i}" aria-label="Delete">✕</button></div>` : ''}</div>
     <div class="sh-b"><h3>${ce(i, 'name', p.name, 'Product name')}</h3><b class="sh-price">${ce(i, 'price', p.price, 'Price, e.g. SGD 45')}</b>
      ${p.desc || ed ? `<p class="sh-desc">${ce(i, 'desc', p.desc, 'A short description')}</p>` : ''}
-     ${ed ? `<small class="muted">${p.link ? '💳 Buy now link set' : '📝 Order requests'}${p.options ? ' · Options: ' + esc(p.options) : ''}${p.sold_out ? ' · Sold out' : ''}</small>`
-      : p.sold_out ? '<button class="btn sm" disabled>Sold out</button>' : p.link ? `<a class="btn gold sm" href="${esc(safeUrl(p.link))}" target="_blank" rel="noopener" data-shbuy="${i}">Buy now</a>` : `<button type="button" class="btn gold sm" data-shorder="${i}">Order</button>`}</div></article>`;
+     ${ed ? `<label class="sh-tog"><input type="checkbox" data-shguest="${i}" ${p.guest ? 'checked' : ''}> Anyone can buy (no account needed)</label><small class="muted">${p.options ? 'Options: ' + esc(p.options) : 'No size options'}${p.sold_out ? ' · Sold out' : ''}</small>` : `<div class="sh-act">${action(p, i)}</div>`}</div></article>`;
   const bar = isAdmin() ? (ed ? `<div class="lg-bar"><span>✏️ Editing the shop. Click any words to change them.</span><button type="button" class="btn gold sm" id="sh-add">＋ Add a product</button><button type="button" class="btn sm" id="sh-save">💾 Save</button><button type="button" class="btn ghost sm" id="sh-cancel">Cancel</button></div>`
     : `<div class="lg-bar"><button type="button" class="btn gold sm" id="sh-edit">✏️ Edit the shop</button></div>`) : '';
-  box.innerHTML = `${bar}<div class="lock" style="padding-top:10px"><h2 class="big" style="color:var(--p)">${ed ? `<span class="sh-ed" contenteditable="true" data-shtop="title">${esc(P.title)}</span>` : esc(P.title)}</h2><p class="lead" style="margin:10px auto 0">${ed ? `<span class="sh-ed" contenteditable="true" data-shtop="intro">${esc(P.intro)}</span>` : esc(P.intro)}</p></div>
+  box.innerHTML = `${bar}<div class="lock" style="padding-top:10px"><h2 class="big" style="color:var(--p)">${ed ? `<span class="sh-ed" contenteditable="true" data-shtop="title">${esc(P.title)}</span>` : esc(P.title)}</h2><p class="lead" style="margin:10px auto 0">${ed ? `<span class="sh-ed" contenteditable="true" data-shtop="intro">${esc(P.intro)}</span>` : esc(P.intro)}</p>
+   ${!ed && !(S.session && isMember()) && items.some(p => !p.guest) ? `<p class="sh-note">🔒 Members-only pieces need a free Members’ Club account. <a href="#join">Join</a> or <a href="#account">sign in</a>.</p>` : ''}</div>
    ${items.length ? `<div class="sh-grid">${items.map(card).join('')}</div>` : `<div class="empty">${ed ? 'No products yet. Press ＋ Add a product.' : esc(P.empty)}</div>`}
    <section id="sh-mine"></section>`;
   if (!ed) drawMyOrders();
   const eb = $('#sh-edit'); if (eb) eb.onclick = () => { S.shDraft = clone(P.products || []); S.shTop = { title: P.title, intro: P.intro }; S.shEdit = true; drawShop(); };
-  $$('[data-shbuy]', box).forEach(a => a.addEventListener('click', () => track('play', 'Shop buy: ' + (items[+a.dataset.shbuy].name || ''))));
-  $$('[data-shorder]', box).forEach(b => b.onclick = () => orderModal(items[+b.dataset.shorder]));
+  $$('[data-shadd]', box).forEach(b => b.onclick = () => { const i = +b.dataset.shadd, p = items[i]; const opt = $(`[data-opt="${i}"]`, box)?.value || '';
+    const c = cartGet(); const ex = c.find(x => x.id === p.id && x.option === opt); if (ex) ex.qty = Math.min(20, ex.qty + 1); else c.push({ id: p.id, option: opt, qty: 1 }); cartSet(c);
+    b.textContent = '✓ Added'; setTimeout(() => { b.textContent = '＋ Add to cart'; }, 1200); toast(`Added ${p.name}${opt ? ' (' + opt + ')' : ''} to your cart`); });
   if (!ed) return;
-  const D = S.shDraft; const keep = () => { $$('[data-shf]', box).forEach(c => { D[+c.dataset.i][c.dataset.shf] = c.textContent.trim().slice(0, c.dataset.shf === 'desc' ? 600 : 120); }); $$('[data-shtop]', box).forEach(c => { S.shTop[c.dataset.shtop] = c.textContent.trim().slice(0, 300); }); };
+  const D = S.shDraft; const keep = () => { $$('[data-shf]', box).forEach(c => { D[+c.dataset.i][c.dataset.shf] = c.textContent.trim().slice(0, c.dataset.shf === 'desc' ? 600 : 120); }); $$('[data-shtop]', box).forEach(c => { S.shTop[c.dataset.shtop] = c.textContent.trim().slice(0, 300); }); $$('[data-shguest]', box).forEach(c => { D[+c.dataset.shguest].guest = c.checked; }); };
   $$('.sh-ed', box).forEach(c => { c.addEventListener('paste', e => { e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain')); }); c.addEventListener('keydown', e => { if (e.key === 'Enter' && c.dataset.shf !== 'desc') { e.preventDefault(); c.blur(); } }); });
-  $('#sh-add').onclick = () => { keep(); D.push({ id: Date.now().toString(36), name: 'New product', price: 'SGD 0', desc: '', options: '', link: '', image: '', sold_out: false }); drawShop(); };
+  $('#sh-add').onclick = () => { keep(); D.push({ id: Date.now().toString(36), name: 'New product', price: 'SGD 0', desc: '', options: '', image: '', sold_out: false, guest: false }); drawShop(); };
   $$('[data-shmv]', box).forEach(b => b.onclick = () => { keep(); const i = +b.dataset.i, j = i + +b.dataset.shmv; [D[i], D[j]] = [D[j], D[i]]; drawShop(); });
   $$('[data-shdel]', box).forEach(b => b.onclick = () => { keep(); if (!window.confirm(`Remove ${D[+b.dataset.shdel].name || 'this product'}?`)) return; D.splice(+b.dataset.shdel, 1); drawShop(); });
-  $$('[data-shimg]', box).forEach(b => b.onclick = () => { keep(); const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*'; f.onchange = async () => { const file = f.files[0]; if (!file) return; const path = await uploadPublic(file, 'members-media'); if (path) { D[+b.dataset.shimg].image = path; drawShop(); } }; f.click(); });
+  $$('[data-shimg]', box).forEach(b => b.onclick = () => { keep(); const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*'; f.onchange = async () => { const file = f.files[0]; if (!file) return; const url = await uploadPublic(file); if (url) { D[+b.dataset.shimg].image = url; drawShop(); } }; f.click(); });
   $$('[data-shset]', box).forEach(b => b.onclick = () => { keep(); const p = D[+b.dataset.shset];
     modal(`<h3 class="h" style="font-size:26px;color:var(--p);margin-bottom:12px">${esc(p.name)}</h3>
-     <div class="fld"><label>Sizes or options (separate with commas, leave empty if none)</label><input id="sh-o" value="${esc(p.options || '')}" placeholder="S, M, L"></div>
-     <div class="fld"><label>Payment link (optional). If you add one, members see “Buy now”. If not, they send you an order request.</label><input id="sh-l" value="${esc(p.link || '')}" placeholder="https://buy.stripe.com/…"></div>
+     <div class="fld"><label>Sizes or colours (separate with commas, leave empty if none)</label><input id="sh-o" value="${esc(p.options || '')}" placeholder="S, M, L"></div>
+     <label class="chk"><input type="checkbox" id="sh-g" ${p.guest ? 'checked' : ''}> Anyone can buy this, no account needed</label>
      <label class="chk"><input type="checkbox" id="sh-s" ${p.sold_out ? 'checked' : ''}> Sold out</label>
      <div style="display:flex;gap:10px;margin-top:12px"><button type="button" class="btn gold" id="sh-ok">✔ Done</button><button type="button" class="btn ghost" data-close>Cancel</button></div>`);
-    $('#sh-ok').onclick = () => { const l = $('#sh-l').value.trim(); if (l && !/^https:\/\//.test(l)) return toast('The payment link should start with https://', true);
-      p.options = $('#sh-o').value.split(',').map(x => x.trim()).filter(Boolean).slice(0, 20).join(', '); p.link = l; p.sold_out = $('#sh-s').checked; closeModal(); drawShop(); }; });
+    $('#sh-ok').onclick = () => { p.options = $('#sh-o').value.split(',').map(x => x.trim()).filter(Boolean).slice(0, 20).join(', '); p.guest = $('#sh-g').checked; p.sold_out = $('#sh-s').checked; closeModal(); drawShop(); }; });
   $('#sh-cancel').onclick = () => { S.shEdit = false; drawShop(); };
-  $('#sh-save').onclick = async () => { keep(); const { data: cur } = await sb.from('members_content').select('data').eq('id', 'shop').maybeSingle();
-    const old = (cur?.data?.products || []).map(i => i.image).filter(x => x && !/^https?:/.test(x));
-    const d = { ...(cur?.data || {}), title: S.shTop.title || SHOP.title, intro: S.shTop.intro, products: D };
-    const { error } = await sb.from('members_content').upsert({ id: 'shop', data: d }); if (error) return toast('Could not save: ' + error.message, true);
-    const keepSet = new Set(D.map(i => i.image)); const gone = old.filter(x => !keepSet.has(x)); if (gone.length) await sb.storage.from('members-media').remove(gone);
-    S.shop = { ...SHOP, ...d }; S.shEdit = false; toast('✅ Saved! Members can see it now.'); drawShop(); };
+  $('#sh-save').onclick = async () => { keep(); const d = { ...(S.shop || {}), title: S.shTop.title || SHOP.title, intro: S.shTop.intro, products: D };
+    const { error } = await sb.from('site_content').upsert({ id: 'shop', data: d }); if (error) return toast('Could not save: ' + error.message, true);
+    S.shop = { ...SHOP, ...d }; S.shEdit = false; toast('✅ Saved! The shop is updated.'); drawShop(); };
 }
-function orderModal(p) {
-  const opts = (p.options || '').split(',').map(x => x.trim()).filter(Boolean);
-  modal(`<h3 class="h" style="font-size:26px;color:var(--p);margin-bottom:4px">${esc(p.name)}</h3><p class="muted" style="margin-bottom:12px">${esc(p.price || '')}</p>
-   ${opts.length ? `<div class="fld"><label>Choose</label><select id="o-opt">${opts.map(o => `<option>${esc(o)}</option>`).join('')}</select></div>` : ''}
-   <div class="fld"><label>How many?</label><select id="o-qty">${[1, 2, 3, 4, 5].map(n => `<option>${n}</option>`).join('')}</select></div>
-   <div class="fld"><label>Anything we should know? (optional)</label><textarea id="o-note" rows="2" maxlength="500"></textarea></div>
-   <button type="button" class="btn gold" id="o-ok" style="width:100%">Send my order</button>
-   <p class="muted" style="font-size:12px;margin-top:10px">We’ll email you how to pay and when it ships. Nothing is charged yet.</p>`);
-  $('#o-ok').onclick = async () => { const b = $('#o-ok'); b.disabled = true; b.textContent = 'Sending…';
-    const { error } = await sb.from('shop_orders').insert({ product_id: String(p.id || p.name).slice(0, 60), product_name: (p.name || 'Product').slice(0, 120), option: $('#o-opt')?.value || null, qty: +$('#o-qty').value, price: (p.price || '').slice(0, 40), note: $('#o-note').value.trim().slice(0, 500) || null });
-    if (error) { b.disabled = false; b.textContent = 'Send my order'; return toast('Could not send: ' + error.message, true); }
-    track('play', 'Shop order: ' + (p.name || '')); closeModal(); toast('🎉 Order sent! We’ll email you soon.'); drawMyOrders(); };
+function cartModal() {
+  const P = (S.shop && S.shop.products) || []; let c = cartGet().filter(x => P.some(p => p.id === x.id && !p.sold_out)); cartSet(c);
+  const line = (x, i) => { const p = P.find(p => p.id === x.id); return `<div class="ct-row"><div><b>${esc(p.name)}</b>${x.option ? ` <span class="muted">(${esc(x.option)})</span>` : ''}<div class="muted">${esc(p.price || '')}${canBuy(p) ? '' : ' · <span style="color:#b3261e">Members only</span>'}</div></div>
+    <div class="ct-q"><button type="button" data-cq="-1" data-i="${i}" aria-label="One less">−</button><span>${x.qty}</span><button type="button" data-cq="1" data-i="${i}" aria-label="One more">+</button><button type="button" class="ct-x" data-cx="${i}" aria-label="Remove">✕</button></div></div>`; };
+  const total = c.reduce((a, x) => { const p = P.find(p => p.id === x.id); return a + priceNum(p.price) * x.qty; }, 0); const cur = c.length ? priceCur(P.find(p => p.id === c[0].id).price) : 'SGD';
+  const blocked = c.some(x => !canBuy(P.find(p => p.id === x.id))); const guest = !S.session;
+  modal(`<h3 class="h" style="font-size:28px;color:var(--p);margin-bottom:10px">🛒 Your cart</h3>
+   ${c.length ? `${c.map(line).join('')}<div class="ct-tot"><span>Total</span><b>${esc(cur)} ${total.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</b></div>
+   ${blocked ? `<div class="msg err">Some items are for members only. <a href="#join" data-close>Join</a> or <a href="#account" data-close>sign in</a> to buy them, or remove them to check out as a guest.</div>` : `
+   ${guest ? `<div class="fld"><label>Your name</label><input id="ck-n" maxlength="120" autocomplete="name"></div><div class="fld"><label>Your email (so we can reach you)</label><input id="ck-e" type="email" maxlength="254" autocomplete="email"></div>` : ''}
+   <div class="fld"><label>Anything we should know? (optional)</label><textarea id="ck-note" rows="2" maxlength="500"></textarea></div>
+   <button type="button" class="btn gold" id="ck-go" style="width:100%">Place order</button><p class="muted" style="font-size:12px;margin-top:8px">Nothing is charged now. We’ll email you how to pay and when it ships.</p>`}`
+   : '<p class="muted">Your cart is empty.</p>'}`);
+  $$('[data-cq]').forEach(b => b.onclick = () => { const i = +b.dataset.i; c[i].qty = Math.max(1, Math.min(20, c[i].qty + +b.dataset.cq)); cartSet(c); cartModal(); });
+  $$('[data-cx]').forEach(b => b.onclick = () => { c.splice(+b.dataset.cx, 1); cartSet(c); cartModal(); });
+  const go = $('#ck-go'); if (go) go.onclick = async () => { const em = $('#ck-e')?.value.trim(); if (guest && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em || '')) return toast('Please add your email so we can reach you.', true);
+    go.disabled = true; go.textContent = 'Placing order…';
+    const { data, error } = await sb.rpc('place_order', { p_items: c.map(x => ({ id: x.id, option: x.option, qty: x.qty })), p_name: $('#ck-n')?.value.trim() || null, p_email: em || null, p_note: $('#ck-note').value.trim() || null });
+    if (error) { go.disabled = false; go.textContent = 'Place order'; const m = error.message || ''; const map = { members_only: 'Some items are for members only.', sold_out: 'Something in your cart just sold out.', unknown_product: 'Something in your cart is no longer available.', invalid_email: 'Please check your email.', too_many_orders: 'Too many orders in a short time. Please try again later.' };
+      return toast(Object.entries(map).find(([k]) => m.includes(k))?.[1] || 'Could not place the order. Please try again.', true); }
+    track('play', 'Shop order (' + c.length + ' items)'); cartSet([]); modal(`<div class="done" style="text-align:center"><div class="big">🎉</div><h3>Order placed!</h3><p>Your order number is <b>#${esc(data)}</b>. We’ll email you how to pay and when it ships.</p><button type="button" class="btn gold" data-close>Keep shopping</button></div>`); drawMyOrders(); };
 }
 async function drawMyOrders() {
   const box = $('#sh-mine'); if (!box || !S.session) return;
   const { data } = await sb.from('shop_orders').select('*').eq('user_id', S.session.user.id).order('created_at', { ascending: false }).limit(20);
   if (!data || !data.length) { box.innerHTML = ''; return; }
-  const st = { new: 'Received', paid: 'Paid', sent: 'On its way', cancelled: 'Cancelled' };
-  box.innerHTML = `<h3 class="sub-h" style="color:var(--p)">My orders</h3><table class="t"><tr><th>Item</th><th>Qty</th><th>Status</th><th>Date</th></tr>${data.map(o => `<tr><td>${esc(o.product_name)}${o.option ? ` <span class="muted">(${esc(o.option)})</span>` : ''}</td><td>${o.qty}</td><td>${esc(st[o.status] || o.status)}</td><td>${esc(fmtDate(o.created_at))}</td></tr>`).join('')}</table>`;
+  const st = { new: 'Received', awaiting_payment: 'Waiting for payment', paid: 'Paid', sent: 'On its way', cancelled: 'Cancelled' };
+  const desc = o => (o.items && o.items.length ? o.items : [{ name: o.product_name, option: o.option, qty: o.qty }]).map(i => `${esc(i.name)}${i.option ? ` (${esc(i.option)})` : ''} × ${i.qty}`).join('<br>');
+  box.innerHTML = `<h3 class="sub-h" style="color:var(--p)">My orders</h3><table class="t"><tr><th>#</th><th>Items</th><th>Total</th><th>Status</th><th>Date</th></tr>${data.map(o => `<tr><td>${o.id}</td><td>${desc(o)}</td><td>${esc(o.total || o.price || '')}</td><td>${esc(st[o.status] || o.status)}</td><td>${esc(fmtDate(o.created_at))}</td></tr>`).join('')}</table>`;
 }
 async function tabOrders(m) {
   m.innerHTML = '<h2>🛍️ Shop orders</h2><p class="muted">Loading…</p>';
   const { data, error } = await sb.from('shop_orders').select('*').order('created_at', { ascending: false }).limit(500);
   if (error) { m.innerHTML = `<h2>🛍️ Shop orders</h2><div class="msg err">The shop isn’t switched on yet (${esc(error.message)}).</div>`; return; }
-  const st = [['new', 'New'], ['paid', 'Paid'], ['sent', 'Sent'], ['cancelled', 'Cancelled']];
-  m.innerHTML = `<h2>🛍️ Shop orders</h2><p class="muted">Order requests from members. Email them how to pay, then update the status. Members see the status under “My orders”. To add or change products, open the Shop page and press “✏️ Edit the shop”. <a href="#shop">Open the shop</a></p>
+  const st = [['new', 'New'], ['awaiting_payment', 'Waiting for payment'], ['paid', 'Paid'], ['sent', 'Sent'], ['cancelled', 'Cancelled']];
+  const desc = o => (o.items && o.items.length ? o.items : [{ name: o.product_name, option: o.option, qty: o.qty }]).map(i => `${esc(i.name)}${i.option ? ` (${esc(i.option)})` : ''} × ${i.qty}`).join('<br>');
+  m.innerHTML = `<h2>🛍️ Shop orders</h2><p class="muted">Orders from the shop, from members and guests. Email the buyer how to pay, then update the status. Members see the status under “My orders”. To add or change products, open the Shop page and press “✏️ Edit the shop”. <a href="#shop">Open the shop</a></p>
    <p><button class="btn sm ghost" style="color:var(--p)" id="ocsv">Download CSV</button> <span class="muted">${data.length} order${data.length === 1 ? '' : 's'}</span></p>
-   ${data.length ? `<table class="t"><tr><th>Date</th><th>Member</th><th>Item</th><th>Qty</th><th>Price</th><th>Note</th><th>Status</th><th></th></tr>${data.map(o => `<tr><td>${esc(fmtDate(o.created_at))}</td><td><a href="mailto:${esc(o.email || '')}">${esc(o.email || '')}</a></td><td>${esc(o.product_name)}${o.option ? ` (${esc(o.option)})` : ''}</td><td>${o.qty}</td><td>${esc(o.price || '')}</td><td>${esc(o.note || '')}</td>
+   ${data.length ? `<table class="t"><tr><th>#</th><th>Date</th><th>Buyer</th><th>Items</th><th>Total</th><th>Note</th><th>Status</th><th></th></tr>${data.map(o => `<tr><td>${o.id}</td><td>${esc(fmtDate(o.created_at))}</td><td>${o.name ? esc(o.name) + '<br>' : ''}<a href="mailto:${esc(o.email || '')}">${esc(o.email || '')}</a><br><span class="pill ${o.is_guest ? 'user' : 'subscriber'}">${o.is_guest ? 'Guest' : 'Member'}</span></td><td>${desc(o)}</td><td>${esc(o.total || o.price || '')}</td><td>${esc(o.note || '')}</td>
     <td><select data-ost="${o.id}">${st.map(([v, l]) => `<option value="${v}" ${v === o.status ? 'selected' : ''}>${l}</option>`).join('')}</select></td><td><button class="ibtn del" data-odel="${o.id}">Delete</button></td></tr>`).join('')}</table>` : '<p class="muted">No orders yet.</p>'}`;
   $$('[data-ost]', m).forEach(x => x.onchange = async () => { const { error } = await sb.from('shop_orders').update({ status: x.value }).eq('id', x.dataset.ost); toast(error ? error.message : 'Status updated', !!error); });
   $$('[data-odel]', m).forEach(b => b.onclick = async () => { if (!window.confirm('Delete this order permanently?')) return; const { error } = await sb.from('shop_orders').delete().eq('id', b.dataset.odel); if (error) return toast(error.message, true); toast('Deleted'); tabOrders(m); });
-  $('#ocsv').onclick = () => { const cols = ['created_at', 'email', 'product_name', 'option', 'qty', 'price', 'note', 'status'];
+  $('#ocsv').onclick = () => { const cols = ['id', 'created_at', 'name', 'email', 'is_guest', 'items', 'total', 'note', 'status'];
     const q = v => { let t = String(v ?? ''); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return `"${t.replace(/"/g, '""')}"`; };
-    const csv = [cols.join(','), ...data.map(r => cols.map(c => q(r[c])).join(','))].join('\n');
+    const fmt = (r, c) => c === 'items' ? (r.items || []).map(i => `${i.name}${i.option ? ' (' + i.option + ')' : ''} x${i.qty}`).join('; ') : r[c];
+    const csv = [cols.join(','), ...data.map(r => cols.map(c => q(fmt(r, c))).join(','))].join('\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `bp-orders-${new Date().toISOString().slice(0, 10)}.csv`; a.click(); };
 }
 async function loadLounge() {
