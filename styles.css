@@ -522,3 +522,15 @@ td.ans{font-size:12px;max-width:240px}
 .ig-cap{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin:0 0 6px}
 .ig-steps{margin:0 0 14px 18px;padding:0;display:flex;flex-direction:column;gap:8px;line-height:1.5}
 .ig-btn{background:linear-gradient(90deg,#f58529,#dd2a7b,#8134af)!important;color:#fff!important;border:0!important}
+/* prize box photos: darkened background, words on top */
+.pz-box{overflow:hidden;isolation:isolate}
+.pz-box>*{position:relative;z-index:2}
+.pz-box .pz-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}
+.pz-box.has-img:after{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(180deg,rgba(20,0,8,.42),rgba(20,0,8,.7))}
+.pz-box.has-img{border-color:rgba(250,243,230,.22)}
+.pz-box.has-img .pz-name,.pz-box.has-img small{color:#faf3e6;opacity:1;text-shadow:0 1px 6px rgba(0,0,0,.6)}
+.pz-box.has-img b{color:var(--a)!important;text-shadow:0 2px 10px rgba(0,0,0,.6)}
+.pz-box.first.has-img{border:2px solid var(--a)}
+.pz-box .ed-img,.pz-box .pz-noimg{position:relative;top:auto;left:auto;z-index:3;margin-top:6px;padding:5px 10px;font-size:11px;border-radius:999px;border:0;cursor:pointer;background:rgba(0,0,0,.65);color:#fff;font-weight:700}
+.pz-box .pz-noimg{margin-top:2px;background:rgba(255,255,255,.85);color:#3a0d1b}
+.pz-box .pz-del{position:absolute;z-index:3}
