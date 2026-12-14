@@ -4,8 +4,12 @@
 const CFG = window.BP_CONFIG || {};
 const OWNER = (CFG.OWNER_EMAIL || 'bikinipickleball@gmail.com').toLowerCase();
 const CONFIGURED = /^https:\/\/.+/.test(CFG.SUPABASE_URL || '') && (CFG.SUPABASE_ANON_KEY || '').length > 20;
+/* A stalled connection used to leave pages on "Loading…": reads give up after 8s and try once more. Uploads and saves are left alone. */
+const sbFetch = async (u, o = {}) => { const m = String(o.method || 'GET').toUpperCase();
+  if ((m !== 'GET' && m !== 'HEAD') || o.signal || !(window.AbortSignal && AbortSignal.timeout)) return fetch(u, o);
+  try { return await fetch(u, { ...o, signal: AbortSignal.timeout(8000) }); } catch (e) { return fetch(u, { ...o, signal: AbortSignal.timeout(12000) }); } };
 const sb = CONFIGURED ? window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY,
-  { auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }) : null;
+  { auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }, global: { fetch: sbFetch } }) : null;
 const TZ_OFF = 8 * 3600e3; // Singapore time
 
 /* ---------- default content (everything here is editable in Admin) ---------- */
@@ -219,7 +223,7 @@ function header() {
   const C = S.content; const items = C.order.filter(k => C[k]?.on && C[k]?.nav).map(k => [k, C[k].nav]);
   const ann = C.announcement.on && C.announcement.text ? `<div class="annc">${esc(C.announcement.text)} ${C.announcement.link ? `<a href="#" data-go="${esc(C.announcement.link)}">${esc(C.announcement.link_label || 'More')}</a>` : ''}</div>` : '';
   const acct = S.session ? `<a class="pill-btn ghost" href="#account">Account</a>` : `<a class="pill-btn ghost hide-xs" href="#account">Sign in</a><a class="pill-btn gold" href="#join">${esc(C.nav_join?.label || 'Join')}</a>`;
-  const links = showLanding() ? [] : [...items.slice(0, 5), ...(C.vote?.nav ? [['vote', C.vote.nav]] : []), ['shop', 'Shop'], ...items.slice(5)];
+  const links = showLanding() ? [...(C.vote?.nav ? [['vote', C.vote.nav]] : []), ['shop', 'Shop']] : [...items.slice(0, 5), ...(C.vote?.nav ? [['vote', C.vote.nav]] : []), ['shop', 'Shop'], ...items.slice(5)];
   return `${ann}<header class="hdr"><div class="pill"><a class="logo" href="#" data-go="top"><img src="${logo()}" alt="Bikini Pickleball"></a>
   <nav class="inline">${links.slice(0, 8).map(([k, l]) => `<a href="#" data-go="${k}">${esc(l)}</a>`).join('')}</nav>
   <div class="acts">${acct}<button class="menu-t" aria-label="Open menu"><span></span><span></span></button></div></div></header>
@@ -372,7 +376,7 @@ function landingPage() {
    <label class="chk"><input type="checkbox" name="consent" required> ${esc(c.consent)}</label>
    <div id="reg-msg"></div><button class="btn" style="width:100%;margin-top:6px" type="submit">${esc(c.button)}</button></form>`
    : `<div class="done"><div class="big">🏓</div><h3>Registrations are closed</h3></div>`}</div></div>
-  <div class="links"><a href="#members">${E(['landing', 'members_link'], L.members_link)}</a></div></div>`;
+  <div class="links"><a href="#shop">Shop</a>${S.content.vote?.nav ? `<a href="#vote">${esc(S.content.vote.nav)}</a>` : ''}<a href="#members">${E(['landing', 'members_link'], L.members_link)}</a></div></div>`;
 }
 function bindLanding() {
   const form = $('#reg-form'); const f = S.reg.content.fields;
@@ -632,7 +636,7 @@ async function drawShop() {
   if (!ed) return;
   const D = S.shDraft; const keep = () => { $$('[data-shf]', box).forEach(c => { D[+c.dataset.i][c.dataset.shf] = c.textContent.trim().slice(0, c.dataset.shf === 'desc' ? 600 : 120); }); $$('[data-shtop]', box).forEach(c => { S.shTop[c.dataset.shtop] = c.textContent.trim().slice(0, 300); }); $$('[data-shguest]', box).forEach(c => { D[+c.dataset.shguest].guest = c.checked; }); };
   $$('.sh-ed', box).forEach(c => { c.addEventListener('paste', e => { e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain')); }); c.addEventListener('keydown', e => { if (e.key === 'Enter' && c.dataset.shf !== 'desc') { e.preventDefault(); c.blur(); } }); });
-  $('#sh-add').onclick = () => { keep(); D.push({ id: Date.now().toString(36), name: 'New product', price: 'SGD 0', desc: '', options: '', image: '', sold_out: false, guest: false }); drawShop(); };
+  $('#sh-add').onclick = () => { keep(); D.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: 'New product', price: 'SGD 0', desc: '', options: '', image: '', sold_out: false, guest: false }); drawShop(); };
   $$('[data-shmv]', box).forEach(b => b.onclick = () => { keep(); const i = +b.dataset.i, j = i + +b.dataset.shmv; [D[i], D[j]] = [D[j], D[i]]; drawShop(); });
   $$('[data-shdel]', box).forEach(b => b.onclick = () => { keep(); if (!window.confirm(`Remove ${D[+b.dataset.shdel].name || 'this product'}?`)) return; D.splice(+b.dataset.shdel, 1); drawShop(); });
   $$('[data-shimg]', box).forEach(b => b.onclick = () => { keep(); const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*'; f.onchange = async () => { const file = f.files[0]; if (!file) return; const url = await uploadPublic(file); if (url) { D[+b.dataset.shimg].image = url; drawShop(); } }; f.click(); });
@@ -656,7 +660,7 @@ function cartModal() {
   const blocked = c.some(x => !canBuy(P.find(p => p.id === x.id))); const guest = !S.session;
   modal(`<h3 class="h" style="font-size:28px;color:var(--p);margin-bottom:10px">🛒 Your cart</h3>
    ${c.length ? `${c.map(line).join('')}<div class="ct-tot"><span>Total</span><b>${esc(cur)} ${total.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</b></div>
-   ${blocked ? `<div class="msg err">Some items are for members only. <a href="#join" data-close>Join</a> or <a href="#account" data-close>sign in</a> to buy them, or remove them to check out as a guest.</div>` : `
+   ${blocked ? `<div class="msg err">${S.session ? 'Some items are for members only, and your membership is still waiting for approval. Remove them to check out the rest.' : 'Some items are for members only. <a href="#join" data-close>Join</a> or <a href="#account" data-close>sign in</a> to buy them, or remove them to check out as a guest.'}</div>` : `
    ${guest ? `<div class="fld"><label>Your name</label><input id="ck-n" maxlength="120" autocomplete="name"></div><div class="fld"><label>Your email (so we can reach you)</label><input id="ck-e" type="email" maxlength="254" autocomplete="email"></div>` : ''}
    <div class="fld"><label>Anything we should know? (optional)</label><textarea id="ck-note" rows="2" maxlength="500"></textarea></div>
    <button type="button" class="btn gold" id="ck-go" style="width:100%">Place order</button><p class="muted" style="font-size:12px;margin-top:8px">Nothing is charged now. We’ll email you how to pay and when it ships.</p>`}`
@@ -676,7 +680,7 @@ async function drawMyOrders() {
   if (!data || !data.length) { box.innerHTML = ''; return; }
   const st = { new: 'Received', awaiting_payment: 'Waiting for payment', paid: 'Paid', sent: 'On its way', cancelled: 'Cancelled' };
   const desc = o => (o.items && o.items.length ? o.items : [{ name: o.product_name, option: o.option, qty: o.qty }]).map(i => `${esc(i.name)}${i.option ? ` (${esc(i.option)})` : ''} × ${i.qty}`).join('<br>');
-  box.innerHTML = `<h3 class="sub-h" style="color:var(--p)">My orders</h3><table class="t"><tr><th>#</th><th>Items</th><th>Total</th><th>Status</th><th>Date</th></tr>${data.map(o => `<tr><td>${o.id}</td><td>${desc(o)}</td><td>${esc(o.total || o.price || '')}</td><td>${esc(st[o.status] || o.status)}</td><td>${esc(fmtDate(o.created_at))}</td></tr>`).join('')}</table>`;
+  box.innerHTML = `<h3 class="sub-h" style="color:var(--p)">My orders</h3><div class="tscroll"><table class="t"><tr><th>#</th><th>Items</th><th>Total</th><th>Status</th><th>Date</th></tr>${data.map(o => `<tr><td>${o.id}</td><td>${desc(o)}</td><td>${esc(o.total || o.price || '')}</td><td>${esc(st[o.status] || o.status)}</td><td>${esc(fmtDate(o.created_at))}</td></tr>`).join('')}</table></div>`;
 }
 async function tabOrders(m) {
   m.innerHTML = '<h2>🛍️ Shop orders</h2><p class="muted">Loading…</p>';
@@ -686,8 +690,8 @@ async function tabOrders(m) {
   const desc = o => (o.items && o.items.length ? o.items : [{ name: o.product_name, option: o.option, qty: o.qty }]).map(i => `${esc(i.name)}${i.option ? ` (${esc(i.option)})` : ''} × ${i.qty}`).join('<br>');
   m.innerHTML = `<h2>🛍️ Shop orders</h2><p class="muted">Orders from the shop, from members and guests. Email the buyer how to pay, then update the status. Members see the status under “My orders”. To add or change products, open the Shop page and press “✏️ Edit the shop”. <a href="#shop">Open the shop</a></p>
    <p><button class="btn sm ghost" style="color:var(--p)" id="ocsv">Download CSV</button> <span class="muted">${data.length} order${data.length === 1 ? '' : 's'}</span></p>
-   ${data.length ? `<table class="t"><tr><th>#</th><th>Date</th><th>Buyer</th><th>Items</th><th>Total</th><th>Note</th><th>Status</th><th></th></tr>${data.map(o => `<tr><td>${o.id}</td><td>${esc(fmtDate(o.created_at))}</td><td>${o.name ? esc(o.name) + '<br>' : ''}<a href="mailto:${esc(o.email || '')}">${esc(o.email || '')}</a><br><span class="pill ${o.is_guest ? 'user' : 'subscriber'}">${o.is_guest ? 'Guest' : 'Member'}</span></td><td>${desc(o)}</td><td>${esc(o.total || o.price || '')}</td><td>${esc(o.note || '')}</td>
-    <td><select data-ost="${o.id}">${st.map(([v, l]) => `<option value="${v}" ${v === o.status ? 'selected' : ''}>${l}</option>`).join('')}</select></td><td><button class="ibtn del" data-odel="${o.id}">Delete</button></td></tr>`).join('')}</table>` : '<p class="muted">No orders yet.</p>'}`;
+   ${data.length ? `<div class="tscroll"><table class="t"><tr><th>#</th><th>Date</th><th>Buyer</th><th>Items</th><th>Total</th><th>Note</th><th>Status</th><th></th></tr>${data.map(o => `<tr><td>${o.id}</td><td>${esc(fmtDate(o.created_at))}</td><td>${o.name ? esc(o.name) + '<br>' : ''}<a href="mailto:${esc(o.email || '')}">${esc(o.email || '')}</a><br><span class="pill ${o.is_guest ? 'user' : 'subscriber'}">${o.is_guest ? 'Guest' : 'Member'}</span></td><td>${desc(o)}</td><td>${esc(o.total || o.price || '')}</td><td>${esc(o.note || '')}</td>
+    <td><select data-ost="${o.id}">${st.map(([v, l]) => `<option value="${v}" ${v === o.status ? 'selected' : ''}>${l}</option>`).join('')}</select></td><td><button class="ibtn del" data-odel="${o.id}">Delete</button></td></tr>`).join('')}</table></div>` : '<p class="muted">No orders yet.</p>'}`;
   $$('[data-ost]', m).forEach(x => x.onchange = async () => { const { error } = await sb.from('shop_orders').update({ status: x.value }).eq('id', x.dataset.ost); toast(error ? error.message : 'Status updated', !!error); });
   $$('[data-odel]', m).forEach(b => b.onclick = async () => { if (!window.confirm('Delete this order permanently?')) return; const { error } = await sb.from('shop_orders').delete().eq('id', b.dataset.odel); if (error) return toast(error.message, true); toast('Deleted'); tabOrders(m); });
   $('#ocsv').onclick = () => { const cols = ['id', 'created_at', 'name', 'email', 'is_guest', 'items', 'total', 'note', 'status'];
