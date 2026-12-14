@@ -4,8 +4,12 @@
 const CFG = window.BP_CONFIG || {};
 const OWNER = (CFG.OWNER_EMAIL || 'bikinipickleball@gmail.com').toLowerCase();
 const CONFIGURED = /^https:\/\/.+/.test(CFG.SUPABASE_URL || '') && (CFG.SUPABASE_ANON_KEY || '').length > 20;
+/* A stalled connection used to leave pages on "Loading…": reads give up after 8s and try once more. Uploads and saves are left alone. */
+const sbFetch = async (u, o = {}) => { const m = String(o.method || 'GET').toUpperCase();
+  if ((m !== 'GET' && m !== 'HEAD') || o.signal || !(window.AbortSignal && AbortSignal.timeout)) return fetch(u, o);
+  try { return await fetch(u, { ...o, signal: AbortSignal.timeout(8000) }); } catch (e) { return fetch(u, { ...o, signal: AbortSignal.timeout(12000) }); } };
 const sb = CONFIGURED ? window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY,
-  { auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }) : null;
+  { auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }, global: { fetch: sbFetch } }) : null;
 const TZ_OFF = 8 * 3600e3; // Singapore time
 
 /* ---------- default content (everything here is editable in Admin) ---------- */
