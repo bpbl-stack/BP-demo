@@ -522,42 +522,68 @@ function authPage(title, intro) {
   return `<div class="page"><div class="wrap"><div class="auth"><h2>${esc(title || A.title)}</h2><p class="muted">${esc(intro || A.intro)}</p>${authForm()}</div></div></div>`;
 }
 function authForm(join) {
-  return `<button class="gbtn" id="g-btn">${G_ICON} ${join ? 'Continue' : 'Sign in'} with Google</button><div class="or">or with email</div>
+  return `<button class="gbtn" id="g-btn">${G_ICON} ${join ? 'Continue' : 'Sign in'} with Google</button><div class="or">or with your email</div>
   <div class="tabs"><button class="${join ? '' : 'on'}" data-mode="in">Sign in</button><button class="${join ? 'on' : ''}" data-mode="up">Create account</button></div>
-  <form id="auth-form"><div class="fld" id="name-f" hidden><label>Your name</label><input name="name" autocomplete="name" maxlength="80"></div>
-  <div class="fld"><label>Email</label><input name="email" type="email" required autocomplete="email"></div>
-  <div class="fld"><label>Password</label><input name="password" type="password" required minlength="8" autocomplete="current-password"></div>
-  <div id="auth-msg"></div><button class="btn" style="width:100%" type="submit" id="auth-sub">Sign in</button></form>
-  <p class="center" style="font-size:14px;margin-top:14px"><button class="linkb" id="forgot">Forgot password?</button></p>`;
+  <form id="auth-form" novalidate><div id="step-email"><div class="fld" id="name-f" hidden><label>Your name</label><input name="name" autocomplete="name" maxlength="80"></div>
+  <div class="fld"><label>Email</label><input name="email" type="email" required autocomplete="email" inputmode="email"></div>
+  <p class="muted" style="font-size:13px;margin:-4px 0 12px">No password needed. We’ll email you a sign-in code.</p></div>
+  <div id="step-code" hidden><p style="margin:0 0 12px">We sent a code to <b id="code-to"></b>. Type it below. (Check spam too.)</p>
+  <div class="fld"><label>Code from the email</label><input name="code" class="otp-in" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="10" placeholder="123456"></div></div>
+  <div id="auth-msg"></div><button class="btn" style="width:100%" type="submit" id="auth-sub">Email me a code</button></form>
+  <p class="center" id="code-links" style="font-size:14px;margin-top:14px" hidden><button class="linkb" id="resend">Send a new code</button> · <button class="linkb" id="change-email">Use a different email</button></p>`;
 }
 function bindAuth() {
-  let mode = $('[data-mode=up].on') ? 'up' : 'in'; const form = $('#auth-form'); const msg = (t, k = 'err') => $('#auth-msg').innerHTML = `<div class="msg ${k}">${esc(t)}</div>`;
+  let mode = $('[data-mode=up].on') ? 'up' : 'in', step = 'email', email = '', wait = 0, timer = null;
+  const form = $('#auth-form'); const msg = (t, k = 'err') => $('#auth-msg').innerHTML = t ? `<div class="msg ${k}">${esc(t)}</div>` : '';
   const back = ['home', 'join'].includes(route()) ? 'members' : route();
+  const sub = $('#auth-sub');
   $('#g-btn').onclick = async () => { localStorage.setItem('bp_after', back === 'account' ? '' : back);
     const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + '/' } });
     if (error) msg(/provider is not enabled/i.test(error.message) ? 'Google sign-in isn’t switched on yet. Use email for now.' : error.message); };
-  $$('[data-mode]').forEach(b => b.onclick = () => { mode = b.dataset.mode; $$('[data-mode]').forEach(x => x.classList.toggle('on', x === b));
-    $('#name-f').hidden = mode !== 'up'; $('#auth-sub').textContent = mode === 'up' ? 'Create account' : 'Sign in'; form.password.autocomplete = mode === 'up' ? 'new-password' : 'current-password'; $('#auth-msg').innerHTML = ''; });
-  form.onsubmit = async e => {
-    e.preventDefault(); const email = form.email.value.trim().toLowerCase(), password = form.password.value; const b = $('#auth-sub'); b.disabled = true;
-    try {
-      if (mode === 'up') {
-        if (password.length < 8) return msg('Use at least 8 characters for your password.');
-        const { data, error } = await sb.auth.signUp({ email, password, options: { data: { full_name: form.name.value.trim() }, emailRedirectTo: location.origin + '/#' + (back === 'account' ? 'members' : back) } });
-        if (error) return msg(/rate limit/i.test(error.message) ? 'Too many sign-ups right now. Please try again in a few minutes.' : error.message);
-        if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) { $$('[data-mode=in]')[0].click(); form.email.value = email; return msg('This email already has an account. Sign in below, or press "Forgot password?" to set a new password.', 'info'); }
-        if (!data.session) { $('#auth-form').innerHTML = `<div class="msg ok">Almost done! We sent a confirmation link to <b>${esc(email)}</b>. Click it, and you\u2019ll be signed in automatically. (Check your spam folder too.)</div><button type="button" class="btn" style="width:100%" onclick="location.reload()">I\u2019ve confirmed, sign me in</button>`; return; }
-      } else {
-        const { error } = await sb.auth.signInWithPassword({ email, password });
-        if (error) return msg(/confirm/i.test(error.message) ? 'Please confirm your email first. Check your inbox (and spam) for the link.' : /rate limit/i.test(error.message) ? 'Too many attempts. Please wait a minute and try again.' : 'Wrong email or password. If you signed up with Google, use the Google button. Otherwise press "Forgot password?".');
-      }
-    } finally { b.disabled = false; }
+  const show = () => {
+    $('#step-email').hidden = step !== 'email'; $('#step-code').hidden = step !== 'code'; $('#code-links').hidden = step !== 'code';
+    form.previousElementSibling.hidden = step !== 'email';
+    $('#name-f').hidden = mode !== 'up';
+    sub.textContent = step === 'code' ? 'Sign me in' : 'Email me a code';
   };
-  if (mode === 'up') { $('#name-f').hidden = false; $('#auth-sub').textContent = 'Create account'; form.password.autocomplete = 'new-password'; }
-  $('#forgot').onclick = async () => { const email = form.email.value.trim(); if (!email) return msg('Type your email above first, then press Forgot password.', 'info');
-    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + '/#reset' }); msg(error ? error.message : 'If that email has an account, a reset link is on its way.', error ? 'err' : 'ok'); };
+  const tick = () => { const r = $('#resend'); if (!r) return clearInterval(timer); if (wait > 0) { r.disabled = true; r.textContent = `Send a new code (${wait}s)`; wait--; } else { r.disabled = false; r.textContent = 'Send a new code'; clearInterval(timer); } };
+  const startWait = () => { wait = 60; clearInterval(timer); tick(); timer = setInterval(tick, 1000); };
+  const friendly = m => /rate limit|security purposes|only request this after/i.test(m) ? 'Please wait a minute before asking for another code.'
+    : /signups not allowed|user not found/i.test(m) ? 'There’s no account with this email yet. Tap “Create account” above to make one.'
+    : /invalid email|unable to validate email/i.test(m) ? 'That email address doesn’t look right.' : m;
+  const sendCode = async () => {
+    const opts = { shouldCreateUser: mode === 'up', emailRedirectTo: location.origin + '/' };
+    if (mode === 'up') opts.data = { full_name: form.name.value.trim() };
+    const { error } = await sb.auth.signInWithOtp({ email, options: opts });
+    if (error) { msg(friendly(error.message)); return false; }
+    return true;
+  };
+  $$('[data-mode]').forEach(b => b.onclick = () => { mode = b.dataset.mode; $$('[data-mode]').forEach(x => x.classList.toggle('on', x === b)); msg(''); show(); });
+  form.onsubmit = async e => {
+    e.preventDefault(); sub.disabled = true;
+    try {
+      if (step === 'email') {
+        email = form.email.value.trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return msg('Please type your email address.');
+        if (mode === 'up' && !form.name.value.trim()) return msg('Please type your name.');
+        localStorage.setItem('bp_after', back === 'account' ? '' : back);
+        if (!(await sendCode())) return;
+        step = 'code'; $('#code-to').textContent = email; msg(''); show(); startWait(); form.code.value = ''; form.code.focus();
+      } else {
+        const token = form.code.value.replace(/\D/g, '');
+        if (token.length < 6) return msg('Type the code from the email (6 digits or more).');
+        const { error } = await sb.auth.verifyOtp({ email, token, type: 'email' });
+        if (error) return msg(/expired|invalid/i.test(error.message) ? 'That code is wrong or has expired. Check the newest email, or send a new code.' : friendly(error.message));
+        toast('You’re signed in');
+      }
+    } finally { sub.disabled = false; }
+  };
+  form.code.oninput = () => { const v = form.code.value.replace(/\D/g, ''); if (v !== form.code.value) form.code.value = v; };
+  $('#resend').onclick = async () => { if (wait > 0) return; $('#resend').disabled = true; if (await sendCode()) { msg('A new code is on its way.', 'ok'); startWait(); } else $('#resend').disabled = false; };
+  $('#change-email').onclick = () => { step = 'email'; clearInterval(timer); msg(''); show(); form.email.focus(); };
+  show();
 }
-function resetPage() { return `<div class="page"><div class="wrap"><div class="auth"><h2>New password</h2>${S.session ? `<form id="reset-form"><div class="fld"><label>New password</label><input name="p" type="password" minlength="8" required autocomplete="new-password"></div><div id="auth-msg"></div><button class="btn" style="width:100%">Save password</button></form>` : '<p>Open the reset link from your email again. It may have expired.</p>'}</div></div></div>`; }
+function resetPage() { return `<div class="page"><div class="wrap"><div class="auth"><h2>No passwords any more</h2><p>We now sign you in with a code sent to your email.</p><a class="btn" style="width:100%" href="#account">Sign in with a code</a></div></div></div>`; }
 function bindReset() { const f = $('#reset-form'); if (!f) return; f.onsubmit = async e => { e.preventDefault(); const { error } = await sb.auth.updateUser({ password: f.p.value });
   if (error) $('#auth-msg').innerHTML = `<div class="msg err">${esc(error.message)}</div>`; else { toast('Password updated'); go(isAdmin() ? 'admin' : 'members'); } }; }
 function accountPage() {
