@@ -85,7 +85,9 @@ document.addEventListener('click', e => { if (e.target.closest('[data-close]')) 
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 const isAdmin = () => !!(S.profile && S.profile.role === 'admin' && (S.session?.user?.email || '').toLowerCase() === OWNER);
 const isMember = () => !!(S.profile && (S.profile.role === 'subscriber' || S.profile.role === 'admin'));
-function regOpen() { return S.reg.is_open && Date.now() < new Date(S.reg.closes_at).getTime(); }
+// Registration is an admin on/off switch: on = the landing page is the home page, off = the main site.
+function regOpen() { return !!S.reg.is_open; }
+const REG_FOREVER = '2100-01-01T00:00:00Z'; // closes_at is no longer used; kept far ahead so older database checks never close the form
 function sgParts(iso) { const d = new Date(new Date(iso).getTime() + TZ_OFF); return { y: d.getUTCFullYear(), m: d.getUTCMonth(), d: d.getUTCDate(), hh: d.getUTCHours(), mm: d.getUTCMinutes() }; }
 const pad = n => String(n).padStart(2, '0');
 function sgDateStr(iso) { const p = sgParts(iso); return `${p.y}-${pad(p.m + 1)}-${pad(p.d)}`; }
@@ -191,7 +193,7 @@ function after(r) {
   document.body.style.overflow = '';
   const hd = $('.hdr'); if (hd) { const sc = () => hd.classList.toggle('scrolled', scrollY > 30); window.onscroll = sc; sc(); }
   $$('[data-signout]').forEach(b => b.onclick = signOut);
-  $$('[data-view]').forEach(b => b.onclick = () => { S.view = b.dataset.view; localStorage.setItem('bp_view', S.view); if (route() === 'home') render(); else go('home'); });
+  $$('[data-view]').forEach(b => b.onclick = () => { S.view = b.dataset.view; localStorage.setItem('bp_view', S.view); const to = S.view === 'landing' && !regOpen() ? 'landing' : 'home'; if (route() === to) render(); else go(to); });
   const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .12 });
   $$('.reveal').forEach(el => io.observe(el));
   const bar = $('.bar i'); if (bar) setTimeout(() => bar.style.width = bar.dataset.w + '%', 300);
@@ -207,7 +209,6 @@ function after(r) {
   if (r === 'reset') bindReset();
   bindMainInteractions();
   bindEditor();
-  tick();
 }
 function nav(t) {
   if (!t) return; const u = safeUrl(t);
@@ -315,7 +316,7 @@ function adminBar() {
   if (!isAdmin()) return '';
   if (S.editing) return `${localStorage.getItem('bp_edhelp') ? '' : `<div class="ed-help"><b>How to edit</b><ol><li>Click any words with a dotted line and type.</li><li>Press <b>\ud83d\udcf7 Change photo</b> to swap a picture.</li><li>Press the big <b>Save</b> button. That\u2019s it, it\u2019s live.</li></ol><button class="btn sm" id="ed-x">Got it</button></div>`}<div class="abar edbar"><span class="st">\u270f\ufe0f Click any words to change them${S.dirty ? ' \u00b7 <b>Not saved yet</b>' : ''}</span><button id="ed-undo" ${S.hist?.length ? '' : 'disabled'}>\u21a9 Undo</button><button id="ed-save" class="on big">\ud83d\udcbe Save</button><button id="ed-cancel">\u2716 Cancel</button><button id="ed-done">\u2714 Finish</button></div>`; const open = regOpen(); const r = route();
   const onLanding = r === 'landing' || (r === 'home' && showLanding()); const onMain = r === 'home' && !showLanding();
-  return `<div class="abar"><span class="st">${open ? '🟢 Registrations open' : '🔴 Closed: main site is live'}</span>
+  return `<div class="abar"><span class="st">${open ? '🟢 Registration on: landing page is live' : '🔴 Registration off: home page is live'}</span>
   <button data-view="landing" class="${onLanding ? 'on' : ''}">Landing page</button><button data-view="main" class="${onMain ? 'on' : ''}">Main site</button>
   ${r === 'home' || r === 'landing' ? '<button id="ed-start" class="gold">\u270f\ufe0f Edit this page</button>' : ''}<button onclick="location.hash='members'" class="${r === 'members' ? 'on' : ''}">Members</button><button onclick="location.hash='admin'" class="${r === 'admin' ? 'on' : ''}">Admin</button><button data-signout>Sign out</button></div>`;
 }
@@ -338,8 +339,8 @@ function customFields(c) {
     return `<div class="fld ${ed ? 'cf-edit' : ''}">${tools}${inp}</div>`; };
   return list.map(one).join('') + (ed ? `<button type="button" class="btn gold cf-add" data-cfadd>＋ Add a question to this form</button>` : '');
 }
-function cfModal(i) {
-  const list = S.reg.content.custom = S.reg.content.custom || []; const q = i == null ? { label: '', type: 'text', required: false, options: [] } : list[i];
+function cfModal(i, list = S.reg.content.custom = S.reg.content.custom || [], onDone) {
+  const q = i == null ? { label: '', type: 'text', required: false, options: [] } : list[i];
   modal(`<h3 class="h" style="font-size:28px;color:var(--p);margin-bottom:12px">${i == null ? 'Add a question' : 'Change this question'}</h3>
   <div class="fld"><label>What should the question say?</label><input id="cf-l" maxlength="120" value="${esc(q.label)}" placeholder="e.g. What's your shirt size?"></div>
   <div class="fld"><label>What kind of answer?</label><select id="cf-t">${CF_TYPES.map(([v, l]) => `<option value="${v}" ${v === q.type ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
@@ -352,18 +353,16 @@ function cfModal(i) {
     if (type === 'select' && !options.length) return toast('Please add at least one choice.', true);
     if (list.some((o, n) => n !== i && o.label.toLowerCase() === label.toLowerCase())) return toast('You already have a question with that wording.', true);
     if (i == null && list.length >= 25) return toast('That is the most questions a form can have.', true);
-    S.hist.push(snap()); const nq = { label, type, required: $('#cf-r').checked, options: type === 'select' ? options : [] };
-    if (i == null) list.push(nq); else list[i] = nq; S.regDirty = true; S.dirty = true; closeModal(); render(); toast(i == null ? 'Question added. Press Save to make it live.' : 'Updated. Press Save to make it live.'); };
+    const nq = { label, type, required: $('#cf-r').checked, options: type === 'select' ? options : [] };
+    if (onDone) { if (i == null) list.push(nq); else list[i] = nq; closeModal(); return onDone(); }
+    S.hist.push(snap()); if (i == null) list.push(nq); else list[i] = nq; S.regDirty = true; S.dirty = true; closeModal(); render(); toast(i == null ? 'Question added. Press Save to make it live.' : 'Updated. Press Save to make it live.'); };
 }
 function landingPage() {
   const L = S.content.landing, R = S.reg, c = R.content, f = c.fields;
   const fld = (k, type, extra = '') => f[k]?.on === false ? '' : `<div class="fld"><label for="f-${k}">${esc(f[k]?.label || k)}${f[k]?.required ? ' *' : ''}</label><input id="f-${k}" name="${k}" type="${type}" ${f[k]?.required ? 'required' : ''} ${extra}></div>`;
-  const open = regOpen();
-  return `<div class="land"><div class="top"><img src="${logo()}" alt="Bikini Pickleball"></div>
+  const open = regOpen() || isAdmin(); // the owner can always preview and edit the form, even while registration is off
+  return `<div class="land">${!regOpen() && isAdmin() ? '<div class="msg info" style="margin:0;border-radius:0;text-align:center">Preview only: registration is off, so visitors land on the home page.</div>' : ''}<div class="top"><img src="${logo()}" alt="Bikini Pickleball"></div>
   <div class="body"><div class="reveal"><span class="eyebrow">${E(['landing', 'eyebrow'], L.eyebrow)}</span><h1>${E(['$reg', 'headline'], c.headline)}</h1><p class="pitch">${E(['$reg', 'pitch'], c.pitch)}</p>
-   ${open ? `<div class="muted" style="color:var(--c);opacity:.75;font-size:13px;text-transform:uppercase;letter-spacing:.12em">${E(['landing', 'countdown_label'], L.countdown_label)}</div>
-   <div class="cd" id="cd"><div><b data-u="d">0</b><span>Days</span></div><div><b data-u="h">0</b><span>Hours</span></div><div><b data-u="m">0</b><span>Mins</span></div><div><b data-u="s">0</b><span>Secs</span></div></div>
-   <p style="opacity:.75;font-size:14px">Closes ${esc(fmtSG(R.closes_at))}</p>` : ''}
    ${c.note || ED() ? `<p style="opacity:.8;font-size:14px;margin-top:20px">${E(['$reg', 'note'], c.note)}</p>` : ''}
    ${L.members_cta ? `<div style="margin-top:26px;padding-top:20px;border-top:1px solid rgba(255,255,255,.15)"><p style="opacity:.85;font-size:15px;margin:0 0 12px">${E(['landing', 'members_cta_text'], L.members_cta_text)}</p><div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn gold" href="#join">${E(['landing', 'members_cta'], L.members_cta)}</a><a class="btn ghost" href="#account">Sign in</a></div></div>` : ''}</div>
   <div class="form reveal" id="form-box">${open ? `<h3>${E(['landing', 'form_title'], L.form_title)}</h3><form id="reg-form" novalidate>
@@ -404,13 +403,6 @@ function bindLanding() {
     const L = S.content.landing;
     $('#form-box').innerHTML = `<div class="done"><div class="big">${data === 'duplicate' ? '👋' : '🎉'}</div><h3>${data === 'duplicate' ? 'Already registered' : 'You’re in!'}</h3><p>${esc(data === 'duplicate' ? L.duplicate : L.success)}</p></div>`;
   };
-}
-function tick() {
-  clearInterval(tick.t); const cd = $('#cd'); if (!cd) return;
-  const upd = () => { const ms = new Date(S.reg.closes_at).getTime() - Date.now(); if (ms <= 0) { clearInterval(tick.t); render(); return; }
-    const u = { d: Math.floor(ms / 864e5), h: Math.floor(ms / 36e5) % 24, m: Math.floor(ms / 6e4) % 60, s: Math.floor(ms / 1e3) % 60 };
-    for (const k in u) { const el = cd.querySelector(`[data-u=${k}]`); if (el) el.textContent = k === 'd' ? u[k] : pad(u[k]); } };
-  upd(); tick.t = setInterval(upd, 1000);
 }
 
 /* ---------- main site ---------- */
@@ -846,10 +838,10 @@ const SCHEMA = {
   privacy: { label: 'Privacy policy page', fields: [TI, TA('body', 'Policy text')] },
   vote: { label: 'Fan Vote page text', note: 'The polls themselves are in the "Fan vote & polls" tab.', fields: [NAV, EB, TI, TA('intro', 'Intro'), TA('signin', 'Text for visitors who are not members'), T('empty', 'Text when no polls are running')] },
   account: { label: 'Sign-in page text', fields: [TI, TA('intro', 'Intro')] },
-  landing: { label: 'Landing page extras', fields: [EB, T('countdown_label', 'Countdown label'), T('form_title', 'Form title'), TA('success', 'Message after signing up'), TA('duplicate', 'Message if already registered'), T('members_cta', 'Members button text (leave empty to hide)'), T('members_cta_text', 'Text above the members button'), T('members_link', 'Members link text')], note: 'Headline, pitch and form wording are under Registration.' }
+  landing: { label: 'Landing page extras', fields: [EB, T('form_title', 'Form title'), TA('success', 'Message after signing up'), TA('duplicate', 'Message if already registered'), T('members_cta', 'Members button text (leave empty to hide)'), T('members_cta_text', 'Text above the members button'), T('members_link', 'Members link text')], note: 'Headline, pitch and form wording are under Registration.' }
 };
 const SEC_NAMES = { hero: 'Top banner', format: 'Format', prize: 'Prize pool', players: 'Players', schedule: 'Content', watch: 'Episodes', gallery: 'Gallery', sponsors: 'Partners', faq: 'FAQ', members_teaser: 'Members promo', contact: 'Contact' };
-const TABS = [['stats', '📊 Analytics'], ['content', 'Website content'], ['registration', 'Registration & reveal'], ['signups', 'Sign-ups'], ['members', 'Members'], ['posts', 'Members content'], ['polls', 'Fan vote & polls'], ['lounge', 'After Dark page'], ['orders', '🛍️ Shop orders'], ['prize', 'Prize pool'], ['activity', 'Activity log']];
+const TABS = [['stats', '📊 Analytics'], ['content', 'Website content'], ['registration', 'Registration'], ['signups', 'Sign-ups'], ['members', 'Members'], ['posts', 'Members content'], ['polls', 'Fan vote & polls'], ['lounge', 'After Dark page'], ['orders', '🛍️ Shop orders'], ['prize', 'Prize pool'], ['activity', 'Activity log']];
 
 function adminPage() {
   if (!S.draft) S.draft = clone(S.content);
@@ -974,44 +966,45 @@ window.addEventListener('beforeunload', e => { if (S.dirty) { e.preventDefault()
 
 /* registration */
 function tabReg(m) {
-  const R = clone(S.reg); const c = R.content; let sel = sgDateStr(R.closes_at); const p0 = sgParts(R.closes_at); let time = `${pad(p0.hh)}:${pad(p0.mm)}`; let cy = p0.y, cmo = p0.m;
-  const fieldsKeys = Object.keys(c.fields);
-  m.innerHTML = `<h2>Registration & reveal</h2><p class="muted">While registrations are open, visitors see the landing page. When they close (or the date passes), the main site appears.</p>
-  <div class="panel"><h3>Status</h3><label class="tog"><input type="checkbox" id="r-open" ${R.is_open ? 'checked' : ''}> Registrations open (show the landing page)</label>
-   <div class="msg ${regOpen() ? 'ok' : 'info'}">${regOpen() ? 'Right now the public sees the landing page.' : 'Right now the public sees the main site.'}</div></div>
-  <div class="panel"><h3>Reveal date (Singapore time)</h3><div style="display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start"><div class="cal" id="cal"></div>
-   <div><div class="fld"><label>Time (SGT)</label><input type="time" id="r-time" value="${time}" style="width:160px"></div><div class="chips">${[7, 14, 30, 60].map(d => `<button class="ibtn" data-plus="${d}">+${d} days</button>`).join('')}</div>
-   <div id="r-sum" class="msg info" style="max-width:340px"></div></div></div></div>
-  <div class="panel"><h3>Landing page wording</h3>${[['headline', 'Headline', 1], ['pitch', 'Pitch', 1], ['note', 'Small note', 1], ['consent', 'Consent tick-box text', 1], ['button', 'Button text']].map(([k, l, ta]) => `<div class="fld"><label>${l}</label>${ta ? `<textarea rows="2" data-rc="${k}">${esc(c[k])}</textarea>` : `<input data-rc="${k}" value="${esc(c[k])}">`}</div>`).join('')}
+  const R = clone(S.reg); const c = R.content; c.custom = c.custom || [];
+  const fieldsKeys = Object.keys(c.fields); const TYPE = Object.fromEntries(CF_TYPES);
+  const onTxt = on => on ? 'On: the registration page is the landing page' : 'Off: visitors land on the home page';
+  const nowTxt = on => on ? 'Right now the public lands on the registration page.' : 'Right now the public lands on the home page.';
+  m.innerHTML = `<h2>Registration</h2><p class="muted">Switch registration on and the registration page becomes the page everyone lands on. Switch it off and visitors land on the home page. Nothing changes by date or time: it stays the way you set it.</p>
+  <div class="panel"><h3>Registration page</h3><label class="tog"><input type="checkbox" id="r-open" ${R.is_open ? 'checked' : ''}> <span id="r-open-l">${onTxt(R.is_open)}</span></label>
+   <div class="msg ${regOpen() ? 'ok' : 'info'}" id="r-now">${nowTxt(regOpen())}</div><p class="hint">This switch saves as soon as you flip it.</p></div>
+  <div class="panel"><h3>Registration page wording</h3>${[['headline', 'Headline', 1], ['pitch', 'Pitch', 1], ['note', 'Small note', 1], ['consent', 'Consent tick-box text', 1], ['button', 'Button text']].map(([k, l, ta]) => `<div class="fld"><label>${l}</label>${ta ? `<textarea rows="2" data-rc="${k}">${esc(c[k])}</textarea>` : `<input data-rc="${k}" value="${esc(c[k])}">`}</div>`).join('')}
    <div class="fld"><label>Minimum age</label><input type="number" id="r-age" min="18" max="99" value="${R.min_age}" style="width:100px"></div></div>
-  <div class="panel"><h3>Form fields</h3><div class="tscroll"><table class="t"><tr><th>Field</th><th>Label shown</th><th>Show</th><th>Required</th></tr>${fieldsKeys.map(k => { const lock = ['name', 'email', 'dob'].includes(k);
+  <div class="panel"><h3>Standard form fields</h3><div class="tscroll"><table class="t"><tr><th>Field</th><th>Label shown</th><th>Show</th><th>Required</th></tr>${fieldsKeys.map(k => { const lock = ['name', 'email', 'dob'].includes(k);
    return `<tr><td>${k}</td><td><input data-fl="${k}" value="${esc(c.fields[k].label)}" style="width:100%;padding:6px;border:1px solid #ddd;border-radius:6px"></td><td><input type="checkbox" data-fo="${k}" ${c.fields[k].on !== false ? 'checked' : ''} ${lock ? 'disabled' : ''}></td><td><input type="checkbox" data-fr="${k}" ${c.fields[k].required ? 'checked' : ''} ${lock ? 'disabled' : ''}></td></tr>`; }).join('')}</table></div>
    <p class="hint">Name, email and date of birth are always required (the age check needs them).</p></div>
-  <div class="sbar" style="position:static;border:0"><button class="btn" id="r-save">Save registration settings</button><button class="btn ghost" style="color:var(--p)" data-view="landing">Preview landing page</button></div>`;
-  const today = sgDateStr(new Date().toISOString());
-  const iso = () => new Date(`${sel}T${time}:00+08:00`).toISOString();
-  const summary = () => { const ms = new Date(iso()) - Date.now(); const d = Math.round(ms / 864e5); $('#r-sum').innerHTML = `Closes <b>${esc(fmtSG(iso()))}</b>, ${ms < 0 ? 'which is in the past' : d === 0 ? 'today' : `in ${d} day${d === 1 ? '' : 's'}`}.`; };
-  const cal = () => {
-    const first = new Date(Date.UTC(cy, cmo, 1)), days = new Date(Date.UTC(cy, cmo + 1, 0)).getUTCDate(), lead = (first.getUTCDay() + 6) % 7;
-    let h = `<div class="ch"><button data-cm="-1">‹</button><span>${first.toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })}</span><button data-cm="1">›</button></div><div class="g">${['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(d => `<span>${d}</span>`).join('')}${'<i></i>'.repeat(lead)}`;
-    for (let d = 1; d <= days; d++) { const ds = `${cy}-${pad(cmo + 1)}-${pad(d)}`; h += `<button data-day="${ds}" class="${ds === sel ? 'sel' : ''} ${ds === today ? 'today' : ''}" ${ds < today ? 'disabled' : ''}>${d}</button>`; }
-    $('#cal').innerHTML = h + '</div>';
-    $$('[data-cm]').forEach(b => b.onclick = () => { cmo += +b.dataset.cm; if (cmo < 0) { cmo = 11; cy--; } if (cmo > 11) { cmo = 0; cy++; } cal(); });
-    $$('[data-day]').forEach(b => b.onclick = () => { sel = b.dataset.day; cal(); summary(); });
+  <div class="panel"><h3>Your own questions</h3><p class="muted" style="margin-top:0">Add any extra question to the form. Answers show up under Sign-ups and in the CSV download.</p><div id="r-cf"></div>
+   <button type="button" class="btn gold sm" id="r-cfadd">＋ Add a question</button></div>
+  <div class="sbar" style="position:static;border:0"><button class="btn" id="r-save">Save registration settings</button><button class="btn ghost" style="color:var(--p)" data-view="landing">Preview registration page</button></div>`;
+  const drawCF = () => { const L = c.custom;
+    $('#r-cf').innerHTML = L.length ? `<div class="tscroll"><table class="t"><tr><th>Question</th><th>Answer type</th><th>Required</th><th></th></tr>${L.map((q, i) => `<tr><td><b>${esc(q.label)}</b>${q.type === 'select' ? `<div class="muted" style="font-size:12px">${esc((q.options || []).join(', '))}</div>` : ''}</td><td>${esc(TYPE[q.type] || q.type)}</td><td>${q.required ? 'Yes' : 'No'}</td>
+     <td style="white-space:nowrap"><button class="ibtn" data-rmv="-1" data-i="${i}" ${i ? '' : 'disabled'} aria-label="Move up">↑</button><button class="ibtn" data-rmv="1" data-i="${i}" ${i < L.length - 1 ? '' : 'disabled'} aria-label="Move down">↓</button><button class="ibtn" data-red="${i}">Edit</button><button class="ibtn del" data-rdel="${i}">Remove</button></td></tr>`).join('')}</table></div>`
+     : '<p class="muted">No extra questions yet.</p>';
+    $$('[data-red]', m).forEach(b => b.onclick = () => cfModal(+b.dataset.red, L, drawCF));
+    $$('[data-rdel]', m).forEach(b => b.onclick = () => { const i = +b.dataset.rdel; if (!window.confirm(`Remove the question "${L[i].label}"?`)) return; L.splice(i, 1); drawCF(); });
+    $$('[data-rmv]', m).forEach(b => b.onclick = () => { const i = +b.dataset.i, j = i + +b.dataset.rmv; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; drawCF(); });
   };
-  cal(); summary();
-  $('#r-time').onchange = e => { time = e.target.value || '12:00'; summary(); };
-  $$('[data-plus]').forEach(b => b.onclick = () => { sel = sgDateStr(new Date(Date.now() + +b.dataset.plus * 864e5).toISOString()); const p = sel.split('-'); cy = +p[0]; cmo = +p[1] - 1; cal(); summary(); });
-  $$('[data-view]', m).forEach(b => b.onclick = () => { S.view = 'landing'; localStorage.setItem('bp_view', 'landing'); go('home'); });
+  drawCF();
+  $('#r-cfadd').onclick = () => { if (c.custom.length >= 25) return toast('That is the most questions a form can have.', true); cfModal(null, c.custom, drawCF); };
+  $$('[data-view]', m).forEach(b => b.onclick = () => { S.view = 'landing'; localStorage.setItem('bp_view', 'landing'); go(regOpen() ? 'home' : 'landing'); });
+  $('#r-open').onchange = async e => { const on = e.target.checked; e.target.disabled = true;
+    const { error } = await sb.from('registration_settings').update({ is_open: on, closes_at: REG_FOREVER }).eq('id', 1);
+    e.target.disabled = false; if (error) { e.target.checked = !on; return toast('Could not save: ' + error.message, true); }
+    S.reg.is_open = on; S.reg.closes_at = REG_FOREVER; R.is_open = on;
+    $('#r-open-l').textContent = onTxt(on); const n = $('#r-now'); n.className = 'msg ' + (on ? 'ok' : 'info'); n.textContent = nowTxt(on);
+    toast(on ? 'Registration is on. The registration page is now the landing page.' : 'Registration is off. Visitors now land on the home page.'); };
   $('#r-save').onclick = async () => {
-    const open = $('#r-open').checked; const closes = iso();
-    if (open && new Date(closes) <= new Date()) return toast('Pick a reveal date in the future, or untick "Registrations open".', true);
     const nc = clone(c); $$('[data-rc]').forEach(el => nc[el.dataset.rc] = el.value);
     fieldsKeys.forEach(k => { nc.fields[k].label = $(`[data-fl=${k}]`).value; if (!['name', 'email', 'dob'].includes(k)) { nc.fields[k].on = $(`[data-fo=${k}]`).checked; nc.fields[k].required = $(`[data-fr=${k}]`).checked; } });
     const age = Math.max(18, Math.min(99, parseInt($('#r-age').value, 10) || 21));
-    const { error } = await sb.from('registration_settings').update({ is_open: open, closes_at: closes, min_age: age, content: nc }).eq('id', 1);
+    const { error } = await sb.from('registration_settings').update({ is_open: $('#r-open').checked, closes_at: REG_FOREVER, min_age: age, content: nc }).eq('id', 1);
     if (error) return toast('Could not save: ' + error.message, true);
-    await loadPublic(); toast('Saved. ' + (regOpen() ? 'Landing page is showing.' : 'Main site is live.')); render();
+    await loadPublic(); toast('Saved. ' + (regOpen() ? 'The registration page is the landing page.' : 'Visitors land on the home page.')); render();
   };
 }
 
