@@ -585,3 +585,53 @@ body.editing{padding-bottom:170px}
 .lg-tools{flex-wrap:wrap}
 @media(max-width:400px){.sh-grid{grid-template-columns:1fr}}
 .sh-m:has(.lg-tools) .sh-badge{top:auto;bottom:10px}
+/* ===== visual polish pass ===== */
+/* edit mode: player photos no longer push the name and edit buttons out of sight */
+.player.edit>img,.player.edit>video{height:auto}
+/* edit mode: "More options" button no longer sits on top of the banner's small heading */
+body.editing .hero-head{padding-top:44px}
+/* edit mode on the landing page: no cream strip under the page */
+body.editing:has(.land){background:var(--p)}
+/* sign-in tabs stay on one line */
+.tabs button{white-space:nowrap}
+@media(max-width:400px){.tabs button{font-size:14px;padding:8px 6px}}
+/* episode filters look like the other pill buttons */
+.chip{border-radius:999px;padding:7px 15px;font-weight:600;font-size:13px;cursor:pointer}
+.vchips{justify-content:center;gap:8px}
+/* footer: no empty band at the bottom unless the owner's bar needs the room */
+footer.ft{padding-bottom:40px}
+body:has(.abar) footer.ft{padding-bottom:90px}
+/* FAQ plus sign lines up with its question */
+.faq summary{align-items:center}
+.faq summary:after{line-height:1;flex:none}
+/* a lone last card sits centred instead of hanging off to the left */
+.players{display:flex;flex-wrap:wrap;justify-content:center}
+.players>*{flex:0 0 calc((100% - 54px)/4);min-width:0}
+@media(max-width:1000px){.players>*{flex-basis:calc((100% - 36px)/3)}}
+@media(max-width:600px){.players>*{flex-basis:calc((100% - 12px)/2)}}
+.cgrid{display:flex;flex-wrap:wrap;justify-content:center}
+.cgrid>*{flex:0 0 calc((100% - 44px)/3);min-width:0}
+@media(max-width:900px){.cgrid>*{flex-basis:calc((100% - 22px)/2)}}
+@media(max-width:600px){.cgrid>*{flex-basis:100%}}
+.vids{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
+@media(min-width:601px) and (max-width:1000px){.cards{grid-template-columns:1fr 1fr}}
+/* members area tabs: tidy 2 by 2 on phones instead of 3 and 1 */
+@media(max-width:520px){.mtabs{display:grid;grid-template-columns:1fr 1fr;width:100%;max-width:360px}.mtabs a{text-align:center}}
+/* landing: the headline keeps to two or three lines next to the form */
+@media(min-width:901px){.land h1{font-size:clamp(50px,5.4vw,80px)}}
+/* landing: extra tick-box questions look like the other tick boxes */
+.fld label.chk{display:flex;font-weight:400;font-size:14px;margin:10px 0!important}
+/* shop on single-column phones: shorter photos so a product fits on screen */
+@media(max-width:400px){.sh-m{aspect-ratio:4/3}}
+/* After Dark: room between the heading and the photos */
+#lgal .sub-h{margin-bottom:22px}
+/* pop-up close button stays visible over photos */
+.modal-x{width:40px;height:40px;border-radius:50%;background:var(--c);display:grid;place-items:center;line-height:1;font-size:26px;top:10px;right:10px;box-shadow:0 2px 10px rgba(0,0,0,.18)}
+/* long email addresses wrap instead of running to the edge */
+.lock p,.auth p{overflow-wrap:anywhere}
+/* admin */
+.adm main{max-width:1180px}
+@media(max-width:860px){.adm{grid-template-rows:auto 1fr}}
+.tscroll table.t:has(th:nth-child(5)){min-width:640px}
+.st-tiles{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+.tscroll table.t:has(th:nth-child(7)){min-width:860px}
