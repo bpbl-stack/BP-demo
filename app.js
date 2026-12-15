@@ -1057,7 +1057,7 @@ async function tabMembers(m) {
   if (error) { $('#ml').innerHTML = `<div class="msg err">${esc(error.message)}</div>`; return; }
   const label = { user: 'Waiting', subscriber: 'Member', admin: 'Owner' };
   const draw = () => { const q = $('#mq').value.toLowerCase(); const rows = data.filter(p => !q || (p.email + ' ' + (p.display_name || '')).toLowerCase().includes(q));
-    $('#mc').textContent = `${data.filter(p => p.role === 'subscriber').length} members · ${data.filter(p => p.role === 'user').length} waiting`;
+    const nm = data.filter(p => p.role === 'subscriber').length; $('#mc').textContent = `${nm} member${nm === 1 ? '' : 's'} · ${data.filter(p => p.role === 'user').length} waiting`;
     $('#ml').innerHTML = rows.length ? `<table class="t"><tr><th>Person</th><th>Joined</th><th>Status</th><th></th></tr>${rows.map(p => `<tr><td><b>${esc(p.display_name || '')}</b><div>${esc(p.email)}</div></td><td>${esc(fmtDate(p.created_at))}</td>
      <td><span class="pill ${p.role}">${label[p.role]}</span></td><td>${p.role === 'admin' ? '' : p.role === 'user' ? `<button class="btn sm" data-role="subscriber" data-id="${p.id}">Approve</button>` : `<button class="ibtn del" data-role="user" data-id="${p.id}">Remove access</button>`}</td></tr>`).join('')}</table>` : '<p class="muted">No accounts yet.</p>';
     $$('[data-role]').forEach(b => b.onclick = async () => { const { error } = await sb.rpc('admin_set_role', { target: b.dataset.id, new_role: b.dataset.role });
