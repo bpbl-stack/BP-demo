@@ -613,7 +613,7 @@ body:has(.abar) footer.ft{padding-bottom:90px}
 .cgrid>*{flex:0 0 calc((100% - 44px)/3);min-width:0}
 @media(max-width:900px){.cgrid>*{flex-basis:calc((100% - 22px)/2)}}
 @media(max-width:600px){.cgrid>*{flex-basis:100%}}
-.vids{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
+.vids{grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr))}
 @media(min-width:601px) and (max-width:1000px){.cards{grid-template-columns:1fr 1fr}}
 /* members area tabs: tidy 2 by 2 on phones instead of 3 and 1 */
 @media(max-width:520px){.mtabs{display:grid;grid-template-columns:1fr 1fr;width:100%;max-width:360px}.mtabs a{text-align:center}}
