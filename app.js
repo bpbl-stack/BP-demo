@@ -150,7 +150,12 @@ async function loadProfile() {
 /* ---------- router ---------- */
 function route() { const h = location.hash.replace(/^#\/?/, '').split('?')[0]; return h || 'home'; }
 function go(r) { if (location.hash === '#' + r) render(); else location.hash = r; }
-window.addEventListener('hashchange', () => { closeModal(); render(); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => {
+  // Leaving Admin (for example with the black bar's Main site button) used to drop unsaved edits without a word.
+  if (S.prevRoute === 'admin' && route() !== 'admin' && S.dirty && !S.editing) {
+    if (!window.confirm('You have unsaved changes in Admin. Leave without saving?')) { history.replaceState(null, '', '#admin'); return; }
+    S.dirty = false; S.draft = clone(S.content); }
+  closeModal(); render(); window.scrollTo(0, 0); });
 
 function render() { renderInner(); try { afterRender(); } catch (e) { /* analytics never breaks the page */ } }
 /* privacy-friendly analytics: random id in localStorage, no cookies, owner not counted */
@@ -169,7 +174,7 @@ function afterRender() {
     $$('section[id^="s-"]').forEach(x => S.secObs.observe(x)); }
 }
 function renderInner() {
-  applyTheme(); const r = route(); const app = $('#app'); let html;
+  applyTheme(); const r = route(); S.prevRoute = r; const app = $('#app'); let html;
   document.body.classList.toggle('editing', ED() && (r === 'home' || r === 'landing'));
   if (S.editing && !(r === 'home' || r === 'landing')) S.editing = false;
   if (!CONFIGURED && r !== 'check') html = notConfigured();
