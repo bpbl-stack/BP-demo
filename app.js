@@ -216,7 +216,8 @@ function after(r) {
 }
 function nav(t) {
   if (!t) return; const u = safeUrl(t);
-  if (/^https?:/i.test(t)) { window.open(u, '_blank', 'noopener'); return; }
+  if (/^https?:/i.test(u)) { window.open(u, '_blank', 'noopener'); return; } // also bare links like www.example.com
+  if (/^(mailto|tel):/i.test(u)) { location.href = u; return; }
   if (['members', 'join', 'account', 'admin', 'check', 'vote', 'lounge', 'shop'].includes(t)) return go(S.session && t === 'join' ? 'members' : t);
   if (t === 'register' || t === 'top') { if (route() !== 'home') go('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
   // Photos further up can finish loading mid-scroll and push the section down, so check once more when the scroll ends.
@@ -377,7 +378,7 @@ function landingPage() {
    ${fld('name', 'text', 'autocomplete="name" maxlength="120"')}${fld('email', 'email', 'autocomplete="email" maxlength="254"')}
    <div class="row2">${fld('mobile', 'tel', 'autocomplete="tel" maxlength="40"')}${fld('dob', 'date', `max="${sgDateStr(new Date().toISOString())}"`)}</div>
    <div class="row2">${fld('nationality', 'text', 'maxlength="80"')}${fld('residence', 'text', 'maxlength="80"')}</div>
-   <div class="row2">${fld('instagram', 'text', 'placeholder="@yourhandle" maxlength="31"')}${fld('tiktok', 'text', 'placeholder="@yourhandle" maxlength="31"')}</div>${oneHandle(f) ? '<p class="hint" style="margin:-6px 0 14px">Add at least one: Instagram or TikTok.</p>' : ''}
+   <div class="row2">${fld('instagram', 'text', 'placeholder="@yourhandle" maxlength="120" autocapitalize="none" autocorrect="off"')}${fld('tiktok', 'text', 'placeholder="@yourhandle" maxlength="120" autocapitalize="none" autocorrect="off"')}</div>${oneHandle(f) ? '<p class="hint" style="margin:-6px 0 14px">Add at least one: Instagram or TikTok.</p>' : ''}
    ${customFields(c)}
    <label class="chk"><input type="checkbox" name="age" required> I confirm I am ${esc(R.min_age)} or older.</label>
    <label class="chk"><input type="checkbox" name="consent" required> ${esc(c.consent)}</label>
@@ -389,19 +390,22 @@ function landingPage() {
 // If the admin hides one, the other simply follows its own Required tick.
 function oneHandle(f) { return f.instagram?.on !== false && f.tiktok?.on !== false && !f.instagram?.required && !f.tiktok?.required; }
 function bindLanding() {
-  const form = $('#reg-form'); const f = S.reg.content.fields;
+  // Keep the questions as they were drawn: the background refresh can swap S.reg while someone is typing.
+  const form = $('#reg-form'); const f = S.reg.content.fields, custom = S.reg.content.custom || [];
   form.onsubmit = async e => {
     e.preventDefault(); const d = Object.fromEntries(new FormData(form)); const msg = $('#reg-msg'); const err = t => msg.innerHTML = `<div class="msg err">${esc(t)}</div>`;
     for (const k of Object.keys(f)) if (f[k].on !== false && f[k].required && !String(d[k] || '').trim()) return err(`Please fill in ${f[k].label}.`);
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email || '')) return err('Please enter a valid email.');
     if (!d.dob) return err('Please enter your date of birth.');
-    const ig = (d.instagram || '').replace(/^@/, '').trim(), tt = (d.tiktok || '').replace(/^@/, '').trim();
+    // People often paste their profile link instead of the handle: keep just the handle.
+    const handle = (v, host) => { v = String(v || '').trim(); const m = v.match(host); return (m ? m[1] : v).replace(/^@/, '').replace(/[/?#].*$/, '').trim(); };
+    const ig = handle(d.instagram, /instagram\.com\/([^/?#\s]+)/i), tt = handle(d.tiktok, /tiktok\.com\/@?([^/?#\s]+)/i);
     if (oneHandle(f) && !ig && !tt) return err('Please add your Instagram or TikTok handle.');
     if ((ig && !/^[A-Za-z0-9._]{1,30}$/.test(ig)) || (tt && !/^[A-Za-z0-9._]{1,30}$/.test(tt))) return err('Handles can only use letters, numbers, dots and underscores.');
     const [by, bm, bd] = d.dob.split('-').map(Number), now = new Date(); let age = now.getFullYear() - by; if (now.getMonth() + 1 < bm || (now.getMonth() + 1 === bm && now.getDate() < bd)) age--;
     if (age < S.reg.min_age) return err(`Sorry, you must be ${S.reg.min_age} or older to take part.`);
     if (!d.age) return err('Please confirm your age.'); if (!d.consent) return err('Please tick the consent box.');
-    const extra = {}; for (const [i, q] of (S.reg.content.custom || []).entries()) { const v = q.type === 'checkbox' ? (d['x_' + i] ? 'Yes' : 'No') : String(d['x_' + i] || '').trim();
+    const extra = {}; for (const [i, q] of custom.entries()) { const v = q.type === 'checkbox' ? (d['x_' + i] ? 'Yes' : 'No') : String(d['x_' + i] || '').trim();
       if (q.required && (q.type === 'checkbox' ? v !== 'Yes' : !v)) return err(q.type === 'checkbox' ? `Please tick: ${q.label}` : `Please answer: ${q.label}`);
       if (q.type === 'email' && v && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) return err(`Please check: ${q.label}`); extra[q.label.slice(0, 120)] = v.slice(0, 1000); }
     const btn = form.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'Sending…';
