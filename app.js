@@ -864,7 +864,9 @@ function adminPage() {
   return `<div class="adm"><aside><div class="grp">Admin</div>${TABS.map(([k, l]) => `<button data-tab="${k}" class="${S.adminTab === k ? 'on' : ''}">${l}</button>`).join('')}
    <div class="grp">Help</div><button onclick="location.hash='check'">Self-test</button></aside><main id="adm-main"></main></div>`;
 }
-function bindAdmin() { $$('[data-tab]').forEach(b => b.onclick = () => { if (S.dirty && !window.confirm('You have unsaved changes. Leave without saving?')) return; S.dirty = false; S.draft = clone(S.content); S.adminTab = b.dataset.tab; render(); }); renderTab(); }
+function bindAdmin() { $$('[data-tab]').forEach(b => b.onclick = () => { if (S.dirty && !window.confirm('You have unsaved changes. Leave without saving?')) return; S.dirty = false; S.draft = clone(S.content); S.adminTab = b.dataset.tab; render(); }); renderTab();
+  // On phones the tabs are one sideways-scrolling row: keep the open tab in view.
+  const on = $('.adm aside .on'), as = on && on.parentElement; if (as && as.scrollWidth > as.clientWidth) as.scrollLeft = on.offsetLeft - (as.clientWidth - on.offsetWidth) / 2; }
 function renderTab() { const m = $('#adm-main'); ({ stats: tabStats, content: tabContent, registration: tabReg, signups: tabSignups, members: tabMembers, posts: tabPosts, polls: tabPolls, lounge: tabLounge, orders: tabOrders, prize: tabPrize, activity: tabActivity })[S.adminTab](m); }
 
 /* Instagram auto-feed (Behold JSON feed: Behold keeps the Instagram connection and token) */
@@ -935,7 +937,7 @@ function fieldHtml(f, path, val) {
   if (f.type === 'toggle') return `<label class="tog"><input type="checkbox" data-p="${dp}" ${val ? 'checked' : ''}> ${esc(f.label)}</label>`;
   if (f.type === 'textarea') return `<div class="fld"><label for="${id}">${esc(f.label)}</label><textarea id="${id}" rows="3" data-p="${dp}">${esc(val)}</textarea>${hint}</div>`;
   if (f.type === 'color') return `<div class="fld"><label>${esc(f.label)}</label><div class="imgf"><input type="color" data-p="${dp}" value="${esc(val)}" style="width:60px;height:40px;padding:2px"><input type="text" data-p="${dp}" value="${esc(val)}"></div></div>`;
-  if (f.type === 'image') return `<div class="fld"><label>${esc(f.label)}</label><div class="imgf"><img src="${esc(safeUrl(val) || 'data:,')}" alt="" ${val ? '' : 'style="visibility:hidden"'}><input type="text" data-p="${dp}" value="${esc(val)}" placeholder="Paste an image link or upload"><label class="btn sm" style="cursor:pointer">Upload<input type="file" accept="image/*" hidden data-up="${dp}"></label>${val ? `<button class="ibtn del" data-clear="${dp}">Remove</button>` : ''}</div></div>`;
+  if (f.type === 'image') return `<div class="fld"><label>${esc(f.label)}</label><div class="imgf">${val ? `<img src="${esc(safeUrl(val) || 'data:,')}" alt="">` : ''}<input type="text" data-p="${dp}" value="${esc(val)}" placeholder="Paste an image link or upload"><label class="btn sm" style="cursor:pointer">Upload<input type="file" accept="image/*" hidden data-up="${dp}"></label>${val ? `<button class="ibtn del" data-clear="${dp}">Remove</button>` : ''}</div></div>`;
   if (f.type === 'list') {
     const arr = val || [];
     return `<div class="fld"><label>${esc(f.label)} (${arr.length})</label>${arr.map((it, i) => `<div class="item"><div class="ih"><b>${esc(it[f.title] || `Item ${i + 1}`)}</b>
