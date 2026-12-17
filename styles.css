@@ -649,3 +649,5 @@ h1,h2,h3,p,li,.lead,.pitch,.card,.cap,.pz-box,.vid .t,.annc,.c-body,.ft-bot,.spo
    The words and buttons now stay in one column and the box grows to fit them. */
 .hero-ov{flex-wrap:nowrap}
 @media(max-width:700px){.hero-ov,.hero-card.plain .hero-ov{position:relative;inset:auto;min-height:inherit}}
+/* Photo polls on phones showed one huge photo per row (two 140px columns didn't fit a 375px phone). Two per row now. */
+@media(max-width:520px){.opts.pics{grid-template-columns:1fr 1fr}}
