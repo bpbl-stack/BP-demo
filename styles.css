@@ -635,3 +635,10 @@ body:has(.abar) footer.ft{padding-bottom:90px}
 .tscroll table.t:has(th:nth-child(5)){min-width:640px}
 .st-tiles{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
 .tscroll table.t:has(th:nth-child(7)){min-width:860px}
+/* full-site test pass fixes */
+[hidden]{display:none!important}
+h1,h2,h3,p,li,td,.lead,.pitch{overflow-wrap:break-word}
+.faq summary{overflow-wrap:anywhere;min-width:0}
+.socials .btn,.ft-mail{max-width:100%;overflow-wrap:anywhere}
+@media(min-width:1001px){.hdr .menu-t.more{display:grid}}
+body:has(.cart-fab:not([hidden])) .toast{bottom:140px}
