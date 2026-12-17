@@ -980,7 +980,8 @@ function tabContent(m, only) {
   if (!only) $('#sec-pick').onchange = e => { S.adminSec = e.target.value; tabContent(m, only); };
   $$('[data-p]', m).forEach(el => { const ev = el.type === 'checkbox' || el.type === 'color' ? 'change' : 'input';
     el.addEventListener(ev, () => { const p = JSON.parse(el.dataset.p); setP(S.draft, p, el.type === 'checkbox' ? el.checked : el.value); dirty();
-      if (el.type === 'color') { const t = el.parentNode.querySelector('input[type=text]'); if (t) t.value = el.value; } }); });
+      if (el.type === 'color') { const t = el.parentNode.querySelector('input[type=text]'); if (t) t.value = el.value; }
+      else if (el.parentNode.querySelector('input[type=color]') && /^#[0-9a-f]{6}$/i.test(el.value.trim())) el.parentNode.querySelector('input[type=color]').value = el.value.trim(); }); });
   $$('[data-add]', m).forEach(b => b.onclick = () => { const p = JSON.parse(b.dataset.add); const arr = getP(S.draft, p) || []; arr.push({}); setP(S.draft, p, arr); S.dirty = true; tabContent(m, only); });
   $$('[data-rm]', m).forEach(b => b.onclick = () => { if (!window.confirm('Delete this item?')) return; const p = JSON.parse(b.dataset.rm); getP(S.draft, p).splice(+b.dataset.i, 1); S.dirty = true; tabContent(m, only); });
   $$('[data-mv]', m).forEach(b => b.onclick = () => { const a = getP(S.draft, JSON.parse(b.dataset.mv)); const i = +b.dataset.i, j = i + +b.dataset.d; [a[i], a[j]] = [a[j], a[i]]; S.dirty = true; tabContent(m, only); });
