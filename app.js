@@ -442,8 +442,11 @@ function EM(k) { return ED() ? `<button type="button" class="ed-more" data-edmor
 const sec = (k, cls, inner) => `<section class="s ${cls}" id="s-${k}">${EM(k)}<div class="wrap reveal">${inner}</div></section>`;
 const head = (x, light, k) => `<div class="sh">${x.eyebrow || ED() ? `<span class="eyebrow">${E([k, 'eyebrow'], x.eyebrow)}</span>` : ''}<h2 class="big ${light ? 'light' : ''}">${E([k, 'title'], x.title)}</h2></div>`;
 function hero(x) {
-  const media = x.video ? (ytId(x.video) ? `<img src="https://i.ytimg.com/vi/${ytId(x.video)}/maxresdefault.jpg" alt="">` : /\.(mp4|webm)(\?|$)/i.test(x.video) ? `<video src="${esc(safeUrl(x.video))}" autoplay muted loop playsinline></video>` : '') : '';
-  const img = !media && x.image ? `<img src="${esc(safeUrl(x.image))}" alt="">` : '';
+  // A photo the owner chose wins over the YouTube thumbnail (uploading one used to change nothing while a video link was set).
+  const pic = x.image ? safeUrl(x.image) : '';
+  const media = x.video && /\.(mp4|webm)(\?|$)/i.test(x.video) ? `<video src="${esc(safeUrl(x.video))}" ${pic ? `poster="${esc(pic)}"` : ''} autoplay muted loop playsinline></video>`
+    : !pic && ytId(x.video) ? `<img src="https://i.ytimg.com/vi/${ytId(x.video)}/maxresdefault.jpg" alt="">` : '';
+  const img = !media && pic ? `<img src="${esc(pic)}" alt="">` : '';
   const tick = x.ticker_on === false ? [] : (x.ticker || []).filter(t => t.text); const spd = { Slow: 50, Normal: 30, Fast: 16 }[x.ticker_speed] || 30; const tk = (x.ticker || []).map((t, i) => t.text && x.ticker_on !== false ? `<span>${E(['hero', 'ticker', i, 'text'], t.text)}</span><i>●</i>` : '').join('');
   return `<section class="hero" id="s-hero"><div class="wrap">${EM('hero')}<div class="hero-head reveal">${x.eyebrow || ED() ? `<span class="eyebrow">${E(['hero', 'eyebrow'], x.eyebrow)}</span>` : ''}<h1>${E(['hero', 'title'], x.title)}</h1></div>
   <div class="hero-card reveal ${media || img ? '' : 'plain'}">${media || img || `<div class="hero-art"><svg class="court" viewBox="0 0 1000 500" preserveAspectRatio="none" aria-hidden="true"><rect x="60" y="40" width="880" height="420" rx="4"/><line x1="500" y1="40" x2="500" y2="460"/><line x1="360" y1="40" x2="360" y2="460"/><line x1="640" y1="40" x2="640" y2="460"/><line x1="60" y1="250" x2="360" y2="250"/><line x1="640" y1="250" x2="940" y2="250"/></svg></div>`}${EI(['hero', 'image'], x.image ? 'Change photo' : 'Add a photo')}<div class="hero-ov">
@@ -517,7 +520,7 @@ function bindMainInteractions() {
   const C = S.content;
   $$('[data-cat]').forEach(b => b.onclick = () => { $$('[data-cat]').forEach(x => x.classList.toggle('on', x === b)); $$('.vwrap .vid').forEach(v => v.hidden = !!b.dataset.cat && v.dataset.c !== b.dataset.cat); });
   $$('[data-car]').forEach(b => b.onclick = () => { const c = $('#car'); c.scrollBy({ left: +b.dataset.car * ((c.querySelector('.ev')?.offsetWidth || 380) + 20), behavior: 'smooth' }); });
-  $$('[data-herovid]').forEach(b => b.onclick = e => { e.preventDefault(); modal(embedHtml(C.hero.video)); });
+  $$('[data-herovid]').forEach(b => b.onclick = e => { e.preventDefault(); track('play', 'Banner video'); modal(embedHtml(C.hero.video)); });
   $$('[data-player]').forEach(b => b.onclick = () => { const p = C.players.items[+b.dataset.player]; if (p.video) track('play', 'Player: ' + (p.name || '')); const ig = igHandle(p.instagram);
     modal(`<div class="grid2" style="gap:24px;align-items:start">${p.video ? `<div>${embedHtml(p.video)}</div>` : p.photo ? `<img class="img-r" style="aspect-ratio:3/4" src="${esc(safeUrl(p.photo))}" alt="">` : ''}<div><span class="eyebrow">${esc(p.tagline || '')}</span><h2 style="color:var(--p)">${esc(p.name)}</h2>
     ${p.country ? `<p class="muted">${esc(p.country)}</p>` : ''}<p class="pre">${esc(p.bio || '')}</p>${ig ? `<a class="btn" href="https://instagram.com/${esc(ig)}" target="_blank" rel="noopener">@${esc(ig)} on Instagram</a>` : ''}</div></div>`); });
