@@ -642,3 +642,10 @@ h1,h2,h3,p,li,td,.lead,.pitch{overflow-wrap:break-word}
 .socials .btn,.ft-mail{max-width:100%;overflow-wrap:anywhere}
 @media(min-width:1001px){.hdr .menu-t.more{display:grid}}
 body:has(.cart-fab:not([hidden])) .toast{bottom:140px}
+/* Long words, links and emails in cards, captions and prize boxes no longer push the page sideways or spill out of their box
+   ("anywhere" also lets grid items shrink; "break-word" does not). Tables keep break-word so admin columns stay readable. */
+h1,h2,h3,p,li,.lead,.pitch,.card,.cap,.pz-box,.vid .t,.annc,.c-body,.ft-bot,.sponsors a,.sh-b,.poll,.post .in,.dare{overflow-wrap:anywhere}
+/* Banner on phones: a longer subtitle used to wrap the buttons into a second, off-screen column (the box had a fixed height).
+   The words and buttons now stay in one column and the box grows to fit them. */
+.hero-ov{flex-wrap:nowrap}
+@media(max-width:700px){.hero-ov,.hero-card.plain .hero-ov{position:relative;inset:auto;min-height:inherit}}
