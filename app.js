@@ -195,6 +195,7 @@ function after(r) {
   const mt = $('.menu-t'), ov = $('.ovl'); if (mt && ov) { mt.onclick = () => { ov.hidden = false; requestAnimationFrame(() => ov.classList.add('open')); document.body.style.overflow = 'hidden'; };
     const shut = () => { ov.classList.remove('open'); document.body.style.overflow = ''; setTimeout(() => ov.hidden = true, 250); }; $('.ovl-x').onclick = shut; $$('a', ov).forEach(a => a.addEventListener('click', shut)); }
   document.body.style.overflow = '';
+  fitNav();
   const hd = $('.hdr'); if (hd) { const sc = () => hd.classList.toggle('scrolled', scrollY > 30); window.onscroll = sc; sc(); }
   $$('[data-signout]').forEach(b => b.onclick = signOut);
   $$('[data-view]').forEach(b => b.onclick = () => { S.view = b.dataset.view; localStorage.setItem('bp_view', S.view); const to = S.view === 'landing' && !regOpen() ? 'landing' : 'home'; if (route() === to) render(); else go(to); });
@@ -238,6 +239,16 @@ function header() {
   <div class="ovl" hidden><button class="ovl-x" aria-label="Close menu">×</button><nav>${links.map(([k, l], i) => `<a href="#" data-go="${k}" style="--i:${i}">${esc(l)}</a>`).join('')}<a href="#members" style="--i:${links.length}">Members’ Club</a>${S.session ? '' : `<a href="#account" style="--i:${links.length + 1}">Sign in</a>`}</nav>
   <div class="ovl-ft">${S.content.contact.email ? `<a href="mailto:${esc(S.content.contact.email)}">${esc(S.content.contact.email)}</a>` : ''}</div></div>`;
 }
+/* Desktop header: long menu labels used to squeeze the logo to nothing and push the menu button off the edge.
+   Links that don't fit are hidden here (they stay in the menu overlay, whose button then shows). */
+function fitNav() {
+  const pill = $('.hdr .pill'), nav = pill && $('nav.inline', pill); if (!nav) return;
+  const links = $$('a', nav), mt = $('.menu-t', pill); if (!mt.dataset.more) mt.dataset.more = mt.classList.contains('more') ? '1' : '0';
+  links.forEach(a => a.hidden = false); mt.classList.toggle('more', mt.dataset.more === '1'); if (getComputedStyle(nav).display === 'none') return;
+  const over = () => pill.scrollWidth > pill.clientWidth + 1; if (!over()) return;
+  mt.classList.add('more'); for (let i = links.length - 1; i >= 0 && over(); i--) links[i].hidden = true;
+}
+window.addEventListener('resize', () => { clearTimeout(fitNav.t); fitNav.t = setTimeout(fitNav, 100); });
 function footer() {
   const F = S.content.footer, C = S.content; const items = C.order.filter(k => C[k]?.on && C[k]?.nav);
   return `<footer class="ft"><div class="wrap"><div class="ft-top"><img src="${logo()}" alt="Bikini Pickleball"><nav>${items.map(k => `<a href="#" data-go="${k}">${esc(C[k].nav)}</a>`).join('')}${C.vote?.nav ? `<a href="#vote">${esc(C.vote.nav)}</a>` : ''}<a href="#shop">Shop</a><a href="#members">Members</a></nav>

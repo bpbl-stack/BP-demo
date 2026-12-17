@@ -428,7 +428,7 @@ section.s .socials{justify-content:center}
 .pz-card b{font-family:var(--h);font-weight:400;font-size:clamp(30px,3.4vw,42px);line-height:1;color:var(--a)}.pz-card.first b{color:var(--p2)}
 @media(max-width:600px){.pz-grid{grid-template-columns:1fr 1fr}.pz-grid .pz-card.first{grid-column:1/-1}}
 /* header: truly centred nav; menu button only on small screens */
-.hdr .pill{display:grid;grid-template-columns:1fr auto 1fr;padding:0 10px 0 22px}
+.hdr .pill{display:grid;grid-template-columns:minmax(max-content,1fr) auto minmax(max-content,1fr);padding:0 10px 0 22px}
 .hdr .logo{justify-self:start}
 .hdr nav.inline{margin:0;justify-self:center}
 .hdr .acts{justify-self:end;margin-left:0}
