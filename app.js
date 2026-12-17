@@ -108,6 +108,10 @@ function embedHtml(u) {
   if (/\.(mp4|webm|mov|m4v)(\?|$)/i.test(u)) return `<div class="embed"><video src="${esc(u)}" controls autoplay playsinline></video></div>`;
   return `<p><a class="btn" href="${esc(u)}" target="_blank" rel="noopener">Open video ↗</a></p>`;
 }
+/* A handle (@name), a bare link (instagram.com/name) or a full link all become a working https link. */
+function socialUrl(u, base, host) { u = String(u || '').trim(); if (!u) return ''; if (/^https?:/i.test(u)) return safeUrl(u);
+  if (host.test(u)) return safeUrl(u.replace(/^\/+/, '')); return base + encodeURIComponent(u.replace(/^@/, '').replace(/\/+$/, '')); }
+function igHandle(u) { u = String(u || '').trim(); const m = u.match(/instagram\.com\/([A-Za-z0-9._]+)/i); return (m ? m[1] : u.replace(/^@/, '')).replace(/\/+$/, ''); }
 function thumbOf(item) { if (item.thumbnail) return item.thumbnail; const y = ytId(item.url); return y ? `https://i.ytimg.com/vi/${y}/hqdefault.jpg` : ''; }
 function applyTheme() {
   const t = S.content.theme, r = document.documentElement.style;
@@ -146,7 +150,12 @@ async function loadProfile() {
 /* ---------- router ---------- */
 function route() { const h = location.hash.replace(/^#\/?/, '').split('?')[0]; return h || 'home'; }
 function go(r) { if (location.hash === '#' + r) render(); else location.hash = r; }
-window.addEventListener('hashchange', () => { closeModal(); render(); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => {
+  // Leaving Admin (for example with the black bar's Main site button) used to drop unsaved edits without a word.
+  if (S.prevRoute === 'admin' && route() !== 'admin' && S.dirty && !S.editing) {
+    if (!window.confirm('You have unsaved changes in Admin. Leave without saving?')) { history.replaceState(null, '', '#admin'); return; }
+    S.dirty = false; S.draft = clone(S.content); }
+  closeModal(); render(); window.scrollTo(0, 0); });
 
 function render() { renderInner(); try { afterRender(); } catch (e) { /* analytics never breaks the page */ } }
 /* privacy-friendly analytics: random id in localStorage, no cookies, owner not counted */
@@ -155,17 +164,17 @@ function entryRef() { let r = sessionStorage.getItem('bp_ref'); if (r === null) 
 function track(event, label) {
   if (!CONFIGURED || isAdmin() || /^(localhost|127\.)/.test(location.hostname)) return;
   const w = window.innerWidth, device = w < 700 ? 'phone' : w < 1100 && matchMedia('(pointer:coarse)').matches ? 'tablet' : 'desktop';
-  sb.rpc('track_event', { p_visitor: vid(), p_event: event, p_path: route().slice(0, 60), p_label: label ? String(label).slice(0, 120) : null, p_ref: entryRef() || null, p_device: device }).then(() => {}, () => {});
+  sb.rpc('track_event', { p_visitor: vid(), p_event: event, p_path: (route() === 'home' && showLanding() ? 'landing' : route()).slice(0, 60), p_label: label ? String(label).slice(0, 120) : null, p_ref: entryRef() || null, p_device: device }).then(() => {}, () => {});
 }
 function afterRender() {
   if (!S.loaded) return; const r = route(); const key = r + '|' + (r === 'home' && regOpen() && S.view !== 'main' ? 'landing' : '');
   if (S.lastView !== key) { S.lastView = key; track('view'); S.seenSec = new Set(); }
   if (S.secObs) S.secObs.disconnect();
-  if (r === 'home' && 'IntersectionObserver' in window) { S.secObs = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; const k = e.target.id.replace(/^s-/, ''); if (S.seenSec.has(k)) return; S.seenSec.add(k); track('section', SEC_NAMES[k] || k); }), { threshold: 0.35 });
+  if (r === 'home' && 'IntersectionObserver' in window) { S.secObs = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; const k = e.target.id.replace(/^s-/, ''); if (S.seenSec.has(k)) return; S.seenSec.add(k); track('section', SEC_NAMES[k] || k); }), { rootMargin: '-45% 0px -45% 0px' }); // counted when it crosses the middle of the screen (tall sections could never be 35% visible on phones)
     $$('section[id^="s-"]').forEach(x => S.secObs.observe(x)); }
 }
 function renderInner() {
-  applyTheme(); const r = route(); const app = $('#app'); let html;
+  applyTheme(); const r = route(); S.prevRoute = r; const app = $('#app'); let html;
   document.body.classList.toggle('editing', ED() && (r === 'home' || r === 'landing'));
   if (S.editing && !(r === 'home' || r === 'landing')) S.editing = false;
   if (!CONFIGURED && r !== 'check') html = notConfigured();
@@ -191,6 +200,7 @@ function after(r) {
   const mt = $('.menu-t'), ov = $('.ovl'); if (mt && ov) { mt.onclick = () => { ov.hidden = false; requestAnimationFrame(() => ov.classList.add('open')); document.body.style.overflow = 'hidden'; };
     const shut = () => { ov.classList.remove('open'); document.body.style.overflow = ''; setTimeout(() => ov.hidden = true, 250); }; $('.ovl-x').onclick = shut; $$('a', ov).forEach(a => a.addEventListener('click', shut)); }
   document.body.style.overflow = '';
+  fitNav();
   const hd = $('.hdr'); if (hd) { const sc = () => hd.classList.toggle('scrolled', scrollY > 30); window.onscroll = sc; sc(); }
   $$('[data-signout]').forEach(b => b.onclick = signOut);
   $$('[data-view]').forEach(b => b.onclick = () => { S.view = b.dataset.view; localStorage.setItem('bp_view', S.view); const to = S.view === 'landing' && !regOpen() ? 'landing' : 'home'; if (route() === to) render(); else go(to); });
@@ -212,7 +222,8 @@ function after(r) {
 }
 function nav(t) {
   if (!t) return; const u = safeUrl(t);
-  if (/^https?:/i.test(t)) { window.open(u, '_blank', 'noopener'); return; }
+  if (/^https?:/i.test(u)) { window.open(u, '_blank', 'noopener'); return; } // also bare links like www.example.com
+  if (/^(mailto|tel):/i.test(u)) { location.href = u; return; }
   if (['members', 'join', 'account', 'admin', 'check', 'vote', 'lounge', 'shop'].includes(t)) return go(S.session && t === 'join' ? 'members' : t);
   if (t === 'register' || t === 'top') { if (route() !== 'home') go('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
   // Photos further up can finish loading mid-scroll and push the section down, so check once more when the scroll ends.
@@ -233,6 +244,16 @@ function header() {
   <div class="ovl" hidden><button class="ovl-x" aria-label="Close menu">×</button><nav>${links.map(([k, l], i) => `<a href="#" data-go="${k}" style="--i:${i}">${esc(l)}</a>`).join('')}<a href="#members" style="--i:${links.length}">Members’ Club</a>${S.session ? '' : `<a href="#account" style="--i:${links.length + 1}">Sign in</a>`}</nav>
   <div class="ovl-ft">${S.content.contact.email ? `<a href="mailto:${esc(S.content.contact.email)}">${esc(S.content.contact.email)}</a>` : ''}</div></div>`;
 }
+/* Desktop header: long menu labels used to squeeze the logo to nothing and push the menu button off the edge.
+   Links that don't fit are hidden here (they stay in the menu overlay, whose button then shows). */
+function fitNav() {
+  const pill = $('.hdr .pill'), nav = pill && $('nav.inline', pill); if (!nav) return;
+  const links = $$('a', nav), mt = $('.menu-t', pill); if (!mt.dataset.more) mt.dataset.more = mt.classList.contains('more') ? '1' : '0';
+  links.forEach(a => a.hidden = false); mt.classList.toggle('more', mt.dataset.more === '1'); if (getComputedStyle(nav).display === 'none') return;
+  const over = () => pill.scrollWidth > pill.clientWidth + 1; if (!over()) return;
+  mt.classList.add('more'); for (let i = links.length - 1; i >= 0 && over(); i--) links[i].hidden = true;
+}
+window.addEventListener('resize', () => { clearTimeout(fitNav.t); fitNav.t = setTimeout(fitNav, 100); });
 function footer() {
   const F = S.content.footer, C = S.content; const items = C.order.filter(k => C[k]?.on && C[k]?.nav);
   return `<footer class="ft"><div class="wrap"><div class="ft-top"><img src="${logo()}" alt="Bikini Pickleball"><nav>${items.map(k => `<a href="#" data-go="${k}">${esc(C[k].nav)}</a>`).join('')}${C.vote?.nav ? `<a href="#vote">${esc(C.vote.nav)}</a>` : ''}<a href="#shop">Shop</a><a href="#members">Members</a></nav>
@@ -246,11 +267,13 @@ async function saveEditing() {
   const b = $('#ed-save'); if (b) { b.disabled = true; b.textContent = 'Saving…'; }
   const { error } = await sb.from('site_content').upsert({ id: 'site', data: S.content });
   let e2 = null; if (!error && S.regDirty) ({ error: e2 } = await sb.from('registration_settings').update({ content: S.reg.content }).eq('id', 1));
-  if (error || e2) { toast('Could not save: ' + (error || e2).message, true); if (b) { b.disabled = false; b.textContent = 'Save'; } return false; }
+  if (error || e2) { toast('Could not save: ' + (error || e2).message, true); if (b) { b.disabled = false; b.textContent = '\ud83d\udcbe Save'; } return false; }
   S.saved = clone(S.content); S.savedReg = clone(S.reg.content); S.dirty = false; S.regDirty = false; toast('\u2705 Saved! Your changes are live.'); render(); return true;
 }
 const snap = () => JSON.stringify({ c: S.content, r: S.reg.content });
 function undoEdit() { const h = S.hist.pop(); if (!h) return toast('Nothing to undo.'); const o = JSON.parse(h); S.content = o.c; S.draft = S.content; S.reg.content = o.r; S.dirty = true; S.regDirty = true; render(); toast('Undone'); }
+/* New players and posts start with placeholder words: select them so typing replaces them. */
+function selectAll(el) { if (!el) return; el.focus(); const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
 function bindEditor() {
   const st = $('#ed-start'); if (st) st.onclick = startEditing;
   if (!ED()) return;
@@ -280,7 +303,7 @@ function bindEditor() {
   const PL = () => S.content.players.items = S.content.players.items || [];
   const changed = () => { S.dirty = true; render(); };
   const pick = (accept, cb) => { const f = document.createElement('input'); f.type = 'file'; f.accept = accept; f.onchange = async () => { const file = f.files[0]; if (!file) return; const url = await uploadPublic(file); if (url) cb(url); }; f.click(); };
-  $$('[data-padd]').forEach(b => b.onclick = () => { S.hist.push(snap()); PL().push({ name: 'New player', tagline: 'Tap to edit', photo: '', video: '' }); changed(); setTimeout(() => { const c = $$('.player.edit').pop(); if (c) { c.scrollIntoView({ block: 'center' }); const n = c.querySelector('.cap .ed'); if (n) n.focus(); } }, 100); });
+  $$('[data-padd]').forEach(b => b.onclick = () => { S.hist.push(snap()); PL().push({ name: 'New player', tagline: 'Tap to edit', photo: '', video: '' }); changed(); setTimeout(() => { const c = $$('.player.edit').pop(); if (c) { c.scrollIntoView({ block: 'center' }); const n = c.querySelector('.cap .ed'); if (n) selectAll(n); } }, 100); });
   $$('[data-pdel]').forEach(b => b.onclick = () => { const i = +b.dataset.pdel; if (!window.confirm(`Delete ${PL()[i].name || 'this player'}?`)) return; S.hist.push(snap()); PL().splice(i, 1); changed(); });
   $$('[data-pmv]').forEach(b => b.onclick = () => { const i = +b.dataset.i, j = i + +b.dataset.pmv, a = PL(); if (j < 0 || j >= a.length) return; S.hist.push(snap()); [a[i], a[j]] = [a[j], a[i]]; changed(); });
   $$('[data-pm]').forEach(b => b.onclick = () => { const i = +b.dataset.i, pl = PL()[i];
@@ -295,7 +318,7 @@ function bindEditor() {
   $$('[data-gotab]').forEach(b => b.onclick = async () => { if (S.dirty && !(await saveEditing())) return; S.editing = false; S.draft = clone(S.content); S.adminTab = b.dataset.gotab; go('admin'); });
   const CL = () => S.content.schedule.items = S.content.schedule.items || [];
   $$('[data-cadd]').forEach(b => b.onclick = () => { S.hist.push(snap()); const v = b.dataset.cadd === 'video'; CL().unshift({ kind: v ? 'video' : 'post', title: v ? 'New video' : 'New post', text: v ? '' : 'Write something here.', image: '', video: '' }); changed();
-    setTimeout(() => { const c = $('.citem.edit'); if (c) { c.scrollIntoView({ block: 'center' }); if (v) c.querySelector('[data-cm="video"]').click(); else c.querySelector('h3 .ed').focus(); } }, 120); });
+    setTimeout(() => { const c = $('.citem.edit'); if (c) { c.scrollIntoView({ block: 'center' }); if (v) c.querySelector('[data-cm="video"]').click(); else selectAll(c.querySelector('h3 .ed')); } }, 120); });
   $$('[data-cdel]').forEach(b => b.onclick = () => { const i = +b.dataset.cdel; if (!window.confirm(`Delete “${CL()[i].title || 'this post'}”?`)) return; S.hist.push(snap()); CL().splice(i, 1); changed(); });
   $$('[data-cmv]').forEach(b => b.onclick = () => { const i = +b.dataset.i, j = i + +b.dataset.cmv, a = CL(); if (j < 0 || j >= a.length) return; S.hist.push(snap()); [a[i], a[j]] = [a[j], a[i]]; changed(); });
   $$('[data-cm]').forEach(b => b.onclick = () => { const it = CL()[+b.dataset.i];
@@ -371,7 +394,7 @@ function landingPage() {
    ${fld('name', 'text', 'autocomplete="name" maxlength="120"')}${fld('email', 'email', 'autocomplete="email" maxlength="254"')}
    <div class="row2">${fld('mobile', 'tel', 'autocomplete="tel" maxlength="40"')}${fld('dob', 'date', `max="${sgDateStr(new Date().toISOString())}"`)}</div>
    <div class="row2">${fld('nationality', 'text', 'maxlength="80"')}${fld('residence', 'text', 'maxlength="80"')}</div>
-   <div class="row2">${fld('instagram', 'text', 'placeholder="@yourhandle" maxlength="31"')}${fld('tiktok', 'text', 'placeholder="@yourhandle" maxlength="31"')}</div>${oneHandle(f) ? '<p class="hint" style="margin:-6px 0 14px">Add at least one: Instagram or TikTok.</p>' : ''}
+   <div class="row2">${fld('instagram', 'text', 'placeholder="@yourhandle" maxlength="120" autocapitalize="none" autocorrect="off"')}${fld('tiktok', 'text', 'placeholder="@yourhandle" maxlength="120" autocapitalize="none" autocorrect="off"')}</div>${oneHandle(f) ? '<p class="hint" style="margin:-6px 0 14px">Add at least one: Instagram or TikTok.</p>' : ''}
    ${customFields(c)}
    <label class="chk"><input type="checkbox" name="age" required> I confirm I am ${esc(R.min_age)} or older.</label>
    <label class="chk"><input type="checkbox" name="consent" required> ${esc(c.consent)}</label>
@@ -383,19 +406,22 @@ function landingPage() {
 // If the admin hides one, the other simply follows its own Required tick.
 function oneHandle(f) { return f.instagram?.on !== false && f.tiktok?.on !== false && !f.instagram?.required && !f.tiktok?.required; }
 function bindLanding() {
-  const form = $('#reg-form'); const f = S.reg.content.fields;
+  // Keep the questions as they were drawn: the background refresh can swap S.reg while someone is typing.
+  const form = $('#reg-form'); const f = S.reg.content.fields, custom = S.reg.content.custom || [];
   form.onsubmit = async e => {
     e.preventDefault(); const d = Object.fromEntries(new FormData(form)); const msg = $('#reg-msg'); const err = t => msg.innerHTML = `<div class="msg err">${esc(t)}</div>`;
     for (const k of Object.keys(f)) if (f[k].on !== false && f[k].required && !String(d[k] || '').trim()) return err(`Please fill in ${f[k].label}.`);
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email || '')) return err('Please enter a valid email.');
     if (!d.dob) return err('Please enter your date of birth.');
-    const ig = (d.instagram || '').replace(/^@/, '').trim(), tt = (d.tiktok || '').replace(/^@/, '').trim();
+    // People often paste their profile link instead of the handle: keep just the handle.
+    const handle = (v, host) => { v = String(v || '').trim(); const m = v.match(host); return (m ? m[1] : v).replace(/^@/, '').replace(/[/?#].*$/, '').trim(); };
+    const ig = handle(d.instagram, /instagram\.com\/([^/?#\s]+)/i), tt = handle(d.tiktok, /tiktok\.com\/@?([^/?#\s]+)/i);
     if (oneHandle(f) && !ig && !tt) return err('Please add your Instagram or TikTok handle.');
     if ((ig && !/^[A-Za-z0-9._]{1,30}$/.test(ig)) || (tt && !/^[A-Za-z0-9._]{1,30}$/.test(tt))) return err('Handles can only use letters, numbers, dots and underscores.');
     const [by, bm, bd] = d.dob.split('-').map(Number), now = new Date(); let age = now.getFullYear() - by; if (now.getMonth() + 1 < bm || (now.getMonth() + 1 === bm && now.getDate() < bd)) age--;
     if (age < S.reg.min_age) return err(`Sorry, you must be ${S.reg.min_age} or older to take part.`);
     if (!d.age) return err('Please confirm your age.'); if (!d.consent) return err('Please tick the consent box.');
-    const extra = {}; for (const [i, q] of (S.reg.content.custom || []).entries()) { const v = q.type === 'checkbox' ? (d['x_' + i] ? 'Yes' : 'No') : String(d['x_' + i] || '').trim();
+    const extra = {}; for (const [i, q] of custom.entries()) { const v = q.type === 'checkbox' ? (d['x_' + i] ? 'Yes' : 'No') : String(d['x_' + i] || '').trim();
       if (q.required && (q.type === 'checkbox' ? v !== 'Yes' : !v)) return err(q.type === 'checkbox' ? `Please tick: ${q.label}` : `Please answer: ${q.label}`);
       if (q.type === 'email' && v && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) return err(`Please check: ${q.label}`); extra[q.label.slice(0, 120)] = v.slice(0, 1000); }
     const btn = form.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'Sending…';
@@ -421,8 +447,11 @@ function EM(k) { return ED() ? `<button type="button" class="ed-more" data-edmor
 const sec = (k, cls, inner) => `<section class="s ${cls}" id="s-${k}">${EM(k)}<div class="wrap reveal">${inner}</div></section>`;
 const head = (x, light, k) => `<div class="sh">${x.eyebrow || ED() ? `<span class="eyebrow">${E([k, 'eyebrow'], x.eyebrow)}</span>` : ''}<h2 class="big ${light ? 'light' : ''}">${E([k, 'title'], x.title)}</h2></div>`;
 function hero(x) {
-  const media = x.video ? (ytId(x.video) ? `<img src="https://i.ytimg.com/vi/${ytId(x.video)}/maxresdefault.jpg" alt="">` : /\.(mp4|webm)(\?|$)/i.test(x.video) ? `<video src="${esc(safeUrl(x.video))}" autoplay muted loop playsinline></video>` : '') : '';
-  const img = !media && x.image ? `<img src="${esc(safeUrl(x.image))}" alt="">` : '';
+  // A photo the owner chose wins over the YouTube thumbnail (uploading one used to change nothing while a video link was set).
+  const pic = x.image ? safeUrl(x.image) : '';
+  const media = x.video && /\.(mp4|webm)(\?|$)/i.test(x.video) ? `<video src="${esc(safeUrl(x.video))}" ${pic ? `poster="${esc(pic)}"` : ''} autoplay muted loop playsinline></video>`
+    : !pic && ytId(x.video) ? `<img src="https://i.ytimg.com/vi/${ytId(x.video)}/maxresdefault.jpg" alt="">` : '';
+  const img = !media && pic ? `<img src="${esc(pic)}" alt="">` : '';
   const tick = x.ticker_on === false ? [] : (x.ticker || []).filter(t => t.text); const spd = { Slow: 50, Normal: 30, Fast: 16 }[x.ticker_speed] || 30; const tk = (x.ticker || []).map((t, i) => t.text && x.ticker_on !== false ? `<span>${E(['hero', 'ticker', i, 'text'], t.text)}</span><i>●</i>` : '').join('');
   return `<section class="hero" id="s-hero"><div class="wrap">${EM('hero')}<div class="hero-head reveal">${x.eyebrow || ED() ? `<span class="eyebrow">${E(['hero', 'eyebrow'], x.eyebrow)}</span>` : ''}<h1>${E(['hero', 'title'], x.title)}</h1></div>
   <div class="hero-card reveal ${media || img ? '' : 'plain'}">${media || img || `<div class="hero-art"><svg class="court" viewBox="0 0 1000 500" preserveAspectRatio="none" aria-hidden="true"><rect x="60" y="40" width="880" height="420" rx="4"/><line x1="500" y1="40" x2="500" y2="460"/><line x1="360" y1="40" x2="360" y2="460"/><line x1="640" y1="40" x2="640" y2="460"/><line x1="60" y1="250" x2="360" y2="250"/><line x1="640" y1="250" x2="940" y2="250"/></svg></div>`}${EI(['hero', 'image'], x.image ? 'Change photo' : 'Add a photo')}<div class="hero-ov">
@@ -469,7 +498,7 @@ function schedule(x, k) {
   const ig = !ed && x.ig_feed ? (S.igPosts || []).slice(0, Math.max(1, Math.min(+x.ig_count || 6, 24))) : [];
   const igCard = (g, i) => { const th = safeUrl(g.sizes?.medium?.mediaUrl || g.thumbnailUrl || g.mediaUrl || ''); const v = g.mediaType === 'VIDEO';
     return `<button class="citem ig-p ${v ? 'vid-p' : 'txt-p'}" data-igpost="${i}"><div class="c-media">${th ? `<img src="${esc(th)}" alt="${esc(g.altText || '')}" loading="lazy">` : '<div class="c-ph">📸</div>'}${v ? '<span class="c-play">▶</span>' : ''}<span class="c-kind">Instagram</span></div>
-      <div class="c-body">${g.prunedCaption || g.caption ? `<p class="pre ig-cap">${esc((g.prunedCaption || g.caption).slice(0, 160))}</p>` : ''}<small class="muted">${esc(new Date(g.timestamp).toLocaleDateString('en-SG', { day: 'numeric', month: 'short', year: 'numeric' }))}</small></div></button>`; };
+      <div class="c-body">${g.prunedCaption || g.caption ? `<p class="pre ig-cap">${esc((g.prunedCaption || g.caption).slice(0, 160))}</p>` : ''}${isNaN(new Date(g.timestamp)) ? '' : `<small class="muted">${esc(new Date(g.timestamp).toLocaleDateString('en-SG', { day: 'numeric', month: 'short', year: 'numeric' }))}</small>`}</div></button>`; };
   const all = ig.map(igCard).concat(it.map(card));
   return sec(k, 'alt', `${head(x, false, k)}${adds}${all.length ? `<div class="cgrid">${all.join('')}</div>` : `<div class="empty">${E([k, 'empty'], x.empty)}</div>`}`);
 }
@@ -488,16 +517,16 @@ function faq(x, k) { return sec(k, 'alt', `${head(x, false, k)}<div class="faq">
 function members_teaser(x, k) { return sec(k, 'cta', `<div class="cta-card"><div>${head(x, true, k)}<p class="lead">${E([k, 'text'], x.text)}</p></div><div class="cta-act"><a class="btn gold" href="${S.session ? '#members' : '#join'}">${E([k, 'button'], x.button)}</a>${S.session ? '' : '<a class="btn glass" href="#account">Sign in</a>'}</div></div>`); }
 function contact(x, k) {
   const l = []; if (x.email) l.push(`<a class="btn" href="mailto:${esc(x.email)}">✉ ${esc(x.email)}</a>`);
-  const soc = (u, n, base) => { if (!u) return; const url = /^https?:/.test(u) ? u : base + u.replace(/^@/, ''); l.push(`<a class="btn ghost" style="color:var(--p)" href="${esc(safeUrl(url))}" target="_blank" rel="noopener">${n}</a>`); };
-  soc(x.instagram, 'Instagram', 'https://instagram.com/'); soc(x.tiktok, 'TikTok', 'https://tiktok.com/@'); soc(x.youtube, 'YouTube', 'https://youtube.com/@');
+  const soc = (u, n, base, host) => { const url = socialUrl(u, base, host); if (url) l.push(`<a class="btn ghost" style="color:var(--p)" href="${esc(url)}" target="_blank" rel="noopener">${n}</a>`); };
+  soc(x.instagram, 'Instagram', 'https://instagram.com/', /^(www\.)?instagram\.com\//i); soc(x.tiktok, 'TikTok', 'https://tiktok.com/@', /^(www\.|vm\.)?tiktok\.com\//i); soc(x.youtube, 'YouTube', 'https://youtube.com/@', /^(www\.|m\.)?(youtube\.com|youtu\.be)\//i);
   return sec(k, '', `${head(x, false, k)}<p class="lead pre" style="margin-top:14px">${E([k, 'text'], x.text)}</p><div class="socials">${l.join('')}</div>`);
 }
 function bindMainInteractions() {
   const C = S.content;
   $$('[data-cat]').forEach(b => b.onclick = () => { $$('[data-cat]').forEach(x => x.classList.toggle('on', x === b)); $$('.vwrap .vid').forEach(v => v.hidden = !!b.dataset.cat && v.dataset.c !== b.dataset.cat); });
   $$('[data-car]').forEach(b => b.onclick = () => { const c = $('#car'); c.scrollBy({ left: +b.dataset.car * ((c.querySelector('.ev')?.offsetWidth || 380) + 20), behavior: 'smooth' }); });
-  $$('[data-herovid]').forEach(b => b.onclick = e => { e.preventDefault(); modal(embedHtml(C.hero.video)); });
-  $$('[data-player]').forEach(b => b.onclick = () => { const p = C.players.items[+b.dataset.player]; if (p.video) track('play', 'Player: ' + (p.name || '')); const ig = (p.instagram || '').replace(/^@/, '');
+  $$('[data-herovid]').forEach(b => b.onclick = e => { e.preventDefault(); track('play', 'Banner video'); modal(embedHtml(C.hero.video)); });
+  $$('[data-player]').forEach(b => b.onclick = () => { const p = C.players.items[+b.dataset.player]; if (p.video) track('play', 'Player: ' + (p.name || '')); const ig = igHandle(p.instagram);
     modal(`<div class="grid2" style="gap:24px;align-items:start">${p.video ? `<div>${embedHtml(p.video)}</div>` : p.photo ? `<img class="img-r" style="aspect-ratio:3/4" src="${esc(safeUrl(p.photo))}" alt="">` : ''}<div><span class="eyebrow">${esc(p.tagline || '')}</span><h2 style="color:var(--p)">${esc(p.name)}</h2>
     ${p.country ? `<p class="muted">${esc(p.country)}</p>` : ''}<p class="pre">${esc(p.bio || '')}</p>${ig ? `<a class="btn" href="https://instagram.com/${esc(ig)}" target="_blank" rel="noopener">@${esc(ig)} on Instagram</a>` : ''}</div></div>`); });
   $$('[data-vid]').forEach(b => b.onclick = () => { const v = C.watch.items[+b.dataset.vid]; track('play', 'Episode: ' + (v.title || 'untitled')); modal(`<h3 class="h" style="font-size:26px;color:var(--p);margin-bottom:12px">${esc(v.title)}</h3>${embedHtml(v.url)}${v.description ? `<p class="pre">${esc(v.description)}</p>` : ''}`); });
@@ -716,11 +745,12 @@ async function tabOrders(m) {
    <p><button class="btn sm ghost" style="color:var(--p)" id="ocsv">Download CSV</button> <span class="muted">${data.length} order${data.length === 1 ? '' : 's'}</span></p>
    ${data.length ? `<div class="tscroll"><table class="t"><tr><th>#</th><th>Date</th><th>Buyer</th><th>Items</th><th>Total</th><th>Note</th><th>Status</th><th></th></tr>${data.map(o => `<tr><td>${o.id}</td><td>${esc(fmtDate(o.created_at))}</td><td>${o.name ? esc(o.name) + '<br>' : ''}<a href="mailto:${esc(o.email || '')}">${esc(o.email || '')}</a><br><span class="pill ${o.is_guest ? 'user' : 'subscriber'}">${o.is_guest ? 'Guest' : 'Member'}</span></td><td>${desc(o)}</td><td>${esc(o.total || o.price || '')}</td><td>${esc(o.note || '')}</td>
     <td><select data-ost="${o.id}">${st.map(([v, l]) => `<option value="${v}" ${v === o.status ? 'selected' : ''}>${l}</option>`).join('')}</select></td><td><button class="ibtn del" data-odel="${o.id}">Delete</button></td></tr>`).join('')}</table></div>` : '<p class="muted">No orders yet.</p>'}`;
-  $$('[data-ost]', m).forEach(x => x.onchange = async () => { const { error } = await sb.from('shop_orders').update({ status: x.value }).eq('id', x.dataset.ost); toast(error ? error.message : 'Status updated', !!error); });
+  $$('[data-ost]', m).forEach(x => x.onchange = async () => { const { error } = await sb.from('shop_orders').update({ status: x.value }).eq('id', x.dataset.ost); if (!error) data.find(o => o.id == x.dataset.ost).status = x.value; toast(error ? error.message : 'Status updated', !!error); });
   $$('[data-odel]', m).forEach(b => b.onclick = async () => { if (!window.confirm('Delete this order permanently?')) return; const { error } = await sb.from('shop_orders').delete().eq('id', b.dataset.odel); if (error) return toast(error.message, true); toast('Deleted'); tabOrders(m); });
   $('#ocsv').onclick = () => { const cols = ['id', 'created_at', 'name', 'email', 'is_guest', 'items', 'total', 'note', 'status'];
     const q = v => { let t = String(v ?? ''); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return `"${t.replace(/"/g, '""')}"`; };
-    const fmt = (r, c) => c === 'items' ? (r.items || []).map(i => `${i.name}${i.option ? ' (' + i.option + ')' : ''} x${i.qty}`).join('; ') : r[c];
+    // Older single-item orders have no items list or total: use their product name and price, as the table does.
+    const fmt = (r, c) => c === 'items' ? (r.items && r.items.length ? r.items : [{ name: r.product_name, option: r.option, qty: r.qty }]).map(i => `${i.name}${i.option ? ' (' + i.option + ')' : ''} x${i.qty}`).join('; ') : c === 'total' ? r.total || r.price : r[c];
     const csv = [cols.join(','), ...data.map(r => cols.map(c => q(fmt(r, c))).join(','))].join('\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })); a.download = `bp-orders-${new Date().toISOString().slice(0, 10)}.csv`; a.click(); };
 }
@@ -828,7 +858,7 @@ const SCHEMA = {
   layout: { label: 'Section order', special: 'layout' },
   hero: { label: 'Top banner', fields: [SHOW, EB, TA('title', 'Big title'), TA('subtitle', 'Subtitle'), IMG('image', 'Big photo'), T('video', 'Video link (optional; YouTube, Vimeo or .mp4, plays from button 1)'), T('button', 'Button 1 text'), LNK('button_link', 'Button 1 goes to'), T('button2', 'Button 2 text'), LNK('button2_link', 'Button 2 goes to'), TOG('ticker_on', 'Show the moving ticker tape'), { key: 'ticker_speed', type: 'select', label: 'Ticker speed', options: ['Slow', 'Normal', 'Fast'] }, LIST('ticker', 'Ticker tape words', [T('text', 'Word or phrase')], 'text')] },
   format: { label: 'Format', fields: [SHOW, NAV, EB, TI, LIST('items', 'Cards', [T('icon', 'Emoji'), T('title', 'Title'), TA('text', 'Text')], 'title')] },
-  prize: { label: 'Prize section', fields: [SHOW, NAV, EB, TI, TA('text', 'Text'), LIST('boxes', 'Prize boxes (shown in one row)', [T('label', 'Name, e.g. 1st place'), T('amount', 'Prize, e.g. SGD 5,000'), T('note', 'Small note (optional)'), IMG('image', 'Background photo (optional)')], 'label')] },
+  prize: { label: 'Prize pool', intro: 'The prize boxes shown on the site. Edit them here and press Save, or press “Edit this page” on the main site and click the boxes.', fields: [SHOW, NAV, EB, TI, TA('text', 'Text'), LIST('boxes', 'Prize boxes (shown in one row)', [T('label', 'Name, e.g. 1st place'), T('amount', 'Prize, e.g. SGD 5,000'), T('note', 'Small note (optional)'), IMG('image', 'Background photo (optional)')], 'label')] },
   players: { label: 'Players', fields: [SHOW, NAV, EB, TI, TA('intro', 'Intro'), T('empty', 'Text when no players yet'),
     LIST('items', 'Players', [T('name', 'Name'), T('tagline', 'Tagline'), IMG('photo', 'Photo'), { key: 'video', type: 'video', label: 'Video (upload, or paste a YouTube, Instagram, TikTok or Vimeo link)' }, T('country', 'Country'), T('instagram', 'Instagram handle'), TA('bio', 'Bio')], 'name')] },
   schedule: { label: 'Content (episodes and posts)', fields: [SHOW, NAV, EB, TI, T('empty', 'Text when empty'), T('ig_feed', 'Instagram auto-feed link (from behold.so)'), T('ig_count', 'How many Instagram posts to show'), LIST('items', 'Posts', [{ key: 'kind', type: 'select', label: 'Type', options: ['video', 'post'] }, T('title', 'Title'), TA('text', 'Text'), IMG('image', 'Cover image or photo'), { key: 'video', type: 'video', label: 'Video link (for video posts)' }], 'title')] },
@@ -854,7 +884,9 @@ function adminPage() {
   return `<div class="adm"><aside><div class="grp">Admin</div>${TABS.map(([k, l]) => `<button data-tab="${k}" class="${S.adminTab === k ? 'on' : ''}">${l}</button>`).join('')}
    <div class="grp">Help</div><button onclick="location.hash='check'">Self-test</button></aside><main id="adm-main"></main></div>`;
 }
-function bindAdmin() { $$('[data-tab]').forEach(b => b.onclick = () => { if (S.dirty && !window.confirm('You have unsaved changes. Leave without saving?')) return; S.dirty = false; S.draft = clone(S.content); S.adminTab = b.dataset.tab; render(); }); renderTab(); }
+function bindAdmin() { $$('[data-tab]').forEach(b => b.onclick = () => { if (S.dirty && !window.confirm('You have unsaved changes. Leave without saving?')) return; S.dirty = false; S.draft = clone(S.content); S.adminTab = b.dataset.tab; render(); }); renderTab();
+  // On phones the tabs are one sideways-scrolling row: keep the open tab in view.
+  const on = $('.adm aside .on'), as = on && on.parentElement; if (as && as.scrollWidth > as.clientWidth) as.scrollLeft = on.offsetLeft - (as.clientWidth - on.offsetWidth) / 2; }
 function renderTab() { const m = $('#adm-main'); ({ stats: tabStats, content: tabContent, registration: tabReg, signups: tabSignups, members: tabMembers, posts: tabPosts, polls: tabPolls, lounge: tabLounge, orders: tabOrders, prize: tabPrize, activity: tabActivity })[S.adminTab](m); }
 
 /* Instagram auto-feed (Behold JSON feed: Behold keeps the Instagram connection and token) */
@@ -890,7 +922,7 @@ function igModal() {
 }
 
 /* analytics */
-const PAGE_NAMES = { shop: 'Shop', home: 'Home page', members: 'Members area', join: 'Join page', account: 'Sign in page', vote: 'Fan vote', lounge: 'After Dark', privacy: 'Privacy page', reset: 'Password reset', check: 'Self-test' };
+const PAGE_NAMES = { shop: 'Shop', home: 'Home page', landing: 'Registration page', members: 'Members area', join: 'Join page', account: 'Sign in page', vote: 'Fan vote', lounge: 'After Dark', privacy: 'Privacy page', reset: 'Password reset', check: 'Self-test' };
 async function tabStats(m) {
   const days = S.statDays || 30;
   m.innerHTML = `<h2>📊 Analytics</h2><p class="muted">How many people visit and what they do. Private: no cookies, and your own visits aren’t counted.</p>
@@ -925,7 +957,7 @@ function fieldHtml(f, path, val) {
   if (f.type === 'toggle') return `<label class="tog"><input type="checkbox" data-p="${dp}" ${val ? 'checked' : ''}> ${esc(f.label)}</label>`;
   if (f.type === 'textarea') return `<div class="fld"><label for="${id}">${esc(f.label)}</label><textarea id="${id}" rows="3" data-p="${dp}">${esc(val)}</textarea>${hint}</div>`;
   if (f.type === 'color') return `<div class="fld"><label>${esc(f.label)}</label><div class="imgf"><input type="color" data-p="${dp}" value="${esc(val)}" style="width:60px;height:40px;padding:2px"><input type="text" data-p="${dp}" value="${esc(val)}"></div></div>`;
-  if (f.type === 'image') return `<div class="fld"><label>${esc(f.label)}</label><div class="imgf"><img src="${esc(safeUrl(val) || 'data:,')}" alt="" ${val ? '' : 'style="visibility:hidden"'}><input type="text" data-p="${dp}" value="${esc(val)}" placeholder="Paste an image link or upload"><label class="btn sm" style="cursor:pointer">Upload<input type="file" accept="image/*" hidden data-up="${dp}"></label>${val ? `<button class="ibtn del" data-clear="${dp}">Remove</button>` : ''}</div></div>`;
+  if (f.type === 'image') return `<div class="fld"><label>${esc(f.label)}</label><div class="imgf">${val ? `<img src="${esc(safeUrl(val) || 'data:,')}" alt="">` : ''}<input type="text" data-p="${dp}" value="${esc(val)}" placeholder="Paste an image link or upload"><label class="btn sm" style="cursor:pointer">Upload<input type="file" accept="image/*" hidden data-up="${dp}"></label>${val ? `<button class="ibtn del" data-clear="${dp}">Remove</button>` : ''}</div></div>`;
   if (f.type === 'list') {
     const arr = val || [];
     return `<div class="fld"><label>${esc(f.label)} (${arr.length})</label>${arr.map((it, i) => `<div class="item"><div class="ih"><b>${esc(it[f.title] || `Item ${i + 1}`)}</b>
@@ -934,30 +966,31 @@ function fieldHtml(f, path, val) {
   }
   return `<div class="fld"><label for="${id}">${esc(f.label)}</label><input id="${id}" type="text" data-p="${dp}" value="${esc(val)}">${hint}</div>`;
 }
-function tabContent(m) {
-  const keys = Object.keys(SCHEMA); const k = S.adminSec; const sc = SCHEMA[k];
+function tabContent(m, only) {
+  const keys = Object.keys(SCHEMA); const k = only || S.adminSec; const sc = SCHEMA[k];
   let body;
   if (sc.special === 'layout') body = `<p class="muted">Drag order with the arrows. Untick to hide a section.</p>${S.draft.order.map((s, i) => `<div class="sec-row"><input type="checkbox" data-p="${esc(JSON.stringify([s, 'on']))}" ${S.draft[s]?.on ? 'checked' : ''}><span>${esc(SEC_NAMES[s] || s)}</span>
     <button class="ibtn" data-ord="${i}" data-d="-1" ${i ? '' : 'disabled'}>↑</button><button class="ibtn" data-ord="${i}" data-d="1" ${i < S.draft.order.length - 1 ? '' : 'disabled'}>↓</button></div>`).join('')}`;
   else body = (sc.note ? `<div class="msg info">${esc(sc.note)}</div>` : '') + sc.fields.map(f => fieldHtml(f, [k, f.key], S.draft[k]?.[f.key] ?? '')).join('');
-  m.innerHTML = `<h2>Website content</h2><p class="muted">Pick a part of the site, edit it, then press Save. Changes go live straight away.</p>
-  <div class="sbar"><select id="sec-pick" style="padding:9px;border-radius:10px;border:1.5px solid #d9c9c2;font-weight:600">${keys.map(x => `<option value="${x}" ${x === k ? 'selected' : ''}>${esc(SCHEMA[x].label)}</option>`).join('')}</select>
+  m.innerHTML = `${only ? `<h2>${esc(sc.label)}</h2><p class="muted">${esc(sc.intro || '')}</p>` : '<h2>Website content</h2><p class="muted">Pick a part of the site, edit it, then press Save. Changes go live straight away.</p>'}
+  <div class="sbar">${only ? '' : `<select id="sec-pick" style="padding:9px;border-radius:10px;border:1.5px solid #d9c9c2;font-weight:600">${keys.map(x => `<option value="${x}" ${x === k ? 'selected' : ''}>${esc(SCHEMA[x].label)}</option>`).join('')}</select>`}
    <button class="btn sm" id="c-save">Save changes</button><button class="btn sm ghost" style="color:var(--p)" id="c-view">View site</button>${S.dirty ? '<span class="dirty">● Unsaved changes</span>' : ''}</div>
   <div class="panel"><h3>${esc(sc.label)}</h3>${body}</div>
   <div class="panel"><h3>Danger zone</h3><button class="btn sm danger" id="c-reset">Reset this part to the original text</button></div>`;
   const dirty = () => { if (!S.dirty) { S.dirty = true; const sb2 = $('.sbar'); if (sb2 && !$('.dirty', sb2)) sb2.insertAdjacentHTML('beforeend', '<span class="dirty">● Unsaved changes</span>'); } };
-  $('#sec-pick').onchange = e => { S.adminSec = e.target.value; tabContent(m); };
+  if (!only) $('#sec-pick').onchange = e => { S.adminSec = e.target.value; tabContent(m, only); };
   $$('[data-p]', m).forEach(el => { const ev = el.type === 'checkbox' || el.type === 'color' ? 'change' : 'input';
     el.addEventListener(ev, () => { const p = JSON.parse(el.dataset.p); setP(S.draft, p, el.type === 'checkbox' ? el.checked : el.value); dirty();
-      if (el.type === 'color') { const t = el.parentNode.querySelector('input[type=text]'); if (t) t.value = el.value; } }); });
-  $$('[data-add]', m).forEach(b => b.onclick = () => { const p = JSON.parse(b.dataset.add); const arr = getP(S.draft, p) || []; arr.push({}); setP(S.draft, p, arr); S.dirty = true; tabContent(m); });
-  $$('[data-rm]', m).forEach(b => b.onclick = () => { if (!window.confirm('Delete this item?')) return; const p = JSON.parse(b.dataset.rm); getP(S.draft, p).splice(+b.dataset.i, 1); S.dirty = true; tabContent(m); });
-  $$('[data-mv]', m).forEach(b => b.onclick = () => { const a = getP(S.draft, JSON.parse(b.dataset.mv)); const i = +b.dataset.i, j = i + +b.dataset.d; [a[i], a[j]] = [a[j], a[i]]; S.dirty = true; tabContent(m); });
-  $$('[data-ord]', m).forEach(b => b.onclick = () => { const a = S.draft.order; const i = +b.dataset.ord, j = i + +b.dataset.d; [a[i], a[j]] = [a[j], a[i]]; S.dirty = true; tabContent(m); });
-  $$('[data-clear]', m).forEach(b => b.onclick = () => { setP(S.draft, JSON.parse(b.dataset.clear), ''); S.dirty = true; tabContent(m); });
-  $$('[data-up]', m).forEach(inp => inp.onchange = async () => { const file = inp.files[0]; if (!file) return; const url = await uploadPublic(file); if (url) { setP(S.draft, JSON.parse(inp.dataset.up), url); S.dirty = true; tabContent(m); } });
+      if (el.type === 'color') { const t = el.parentNode.querySelector('input[type=text]'); if (t) t.value = el.value; }
+      else if (el.parentNode.querySelector('input[type=color]') && /^#[0-9a-f]{6}$/i.test(el.value.trim())) el.parentNode.querySelector('input[type=color]').value = el.value.trim(); }); });
+  $$('[data-add]', m).forEach(b => b.onclick = () => { const p = JSON.parse(b.dataset.add); const arr = getP(S.draft, p) || []; arr.push({}); setP(S.draft, p, arr); S.dirty = true; tabContent(m, only); });
+  $$('[data-rm]', m).forEach(b => b.onclick = () => { if (!window.confirm('Delete this item?')) return; const p = JSON.parse(b.dataset.rm); getP(S.draft, p).splice(+b.dataset.i, 1); S.dirty = true; tabContent(m, only); });
+  $$('[data-mv]', m).forEach(b => b.onclick = () => { const a = getP(S.draft, JSON.parse(b.dataset.mv)); const i = +b.dataset.i, j = i + +b.dataset.d; [a[i], a[j]] = [a[j], a[i]]; S.dirty = true; tabContent(m, only); });
+  $$('[data-ord]', m).forEach(b => b.onclick = () => { const a = S.draft.order; const i = +b.dataset.ord, j = i + +b.dataset.d; [a[i], a[j]] = [a[j], a[i]]; S.dirty = true; tabContent(m, only); });
+  $$('[data-clear]', m).forEach(b => b.onclick = () => { setP(S.draft, JSON.parse(b.dataset.clear), ''); S.dirty = true; tabContent(m, only); });
+  $$('[data-up]', m).forEach(inp => inp.onchange = async () => { const file = inp.files[0]; if (!file) return; const url = await uploadPublic(file); if (url) { setP(S.draft, JSON.parse(inp.dataset.up), url); S.dirty = true; tabContent(m, only); } });
   $('#c-save').onclick = saveContent; $('#c-view').onclick = () => window.open('/', '_blank');
-  $('#c-reset').onclick = () => { if (k === 'layout') { S.draft.order = clone(DEFAULTS.order); } else if (!window.confirm(`Reset "${sc.label}" to the original text? You still need to press Save.`)) return; else S.draft[k] = clone(DEFAULTS[k]); S.dirty = true; tabContent(m); };
+  $('#c-reset').onclick = () => { if (k === 'layout') { S.draft.order = clone(DEFAULTS.order); } else if (!window.confirm(`Reset "${sc.label}" to the original text? You still need to press Save.`)) return; else S.draft[k] = clone(DEFAULTS[k]); S.dirty = true; tabContent(m, only); };
 }
 async function uploadPublic(file, bucket = 'site-media') {
   const isVid = /^video\//.test(file.type); const max = isVid ? 50 : 8;
@@ -1161,23 +1194,8 @@ async function tabLounge(m) {
     const { error } = await sb.from('members_content').upsert({ id: 'lounge', data: d }); if (error) return toast('Could not save: ' + error.message, true); S.lounge = { ...LOUNGE, ...d }; toast('Saved'); };
 }
 
-/* prize pool */
-async function tabPrize(m) {
-  await loadPublic(); const p = clone(S.prize || { season: 'Season 01', current_amount: 0, target_amount: 10000, currency: 'SGD' }); let items = clone(S.prizeItems); const removed = [];
-  const draw = () => { m.innerHTML = `<h2>Prize pool</h2><div class="panel"><h3>Totals</h3><div class="row2"><div class="fld"><label>Season</label><input id="ps" value="${esc(p.season)}"></div><div class="fld"><label>Currency</label><input id="pc" value="${esc(p.currency)}"></div></div>
-    <div class="row2"><div class="fld"><label>Current amount</label><input type="number" min="0" id="pa" value="${p.current_amount}"></div><div class="fld"><label>Target amount</label><input type="number" min="1" id="pt2" value="${p.target_amount}"></div></div></div>
-    <div class="panel"><h3>Breakdown</h3>${items.map((i, n) => `<div class="row2" style="grid-template-columns:2fr 1fr auto;align-items:end"><div class="fld"><label>Award</label><input data-il="${n}" value="${esc(i.label)}"></div><div class="fld"><label>Amount</label><input type="number" min="0" data-ia="${n}" value="${i.amount}"></div><button class="ibtn del" style="margin-bottom:14px" data-ir="${n}">Delete</button></div>`).join('')}<button class="btn sm" id="ia">+ Add award</button></div>
-    <button class="btn" id="psv">Save prize pool</button>`;
-    const sync = () => { p.season = $('#ps').value; p.currency = $('#pc').value; p.current_amount = +$('#pa').value || 0; p.target_amount = +$('#pt2').value || 1; items.forEach((i, n) => { i.label = $(`[data-il="${n}"]`).value; i.amount = +$(`[data-ia="${n}"]`).value || 0; }); };
-    $('#ia').onclick = () => { sync(); items.push({ label: '', amount: 0 }); draw(); };
-    $$('[data-ir]').forEach(b => b.onclick = () => { sync(); const [x] = items.splice(+b.dataset.ir, 1); if (x.id) removed.push(x.id); draw(); });
-    $('#psv').onclick = async () => { sync(); const errs = [];
-      const r1 = await sb.from('prize_pool').update({ season: p.season, currency: p.currency, current_amount: p.current_amount, target_amount: p.target_amount }).eq('id', 1); if (r1.error) errs.push(r1.error.message);
-      if (removed.length) { const r = await sb.from('prize_items').delete().in('id', removed); if (r.error) errs.push(r.error.message); }
-      for (const [n, i] of items.entries()) { const row = { label: i.label || 'Award', amount: i.amount, sort: n + 1 }; const r = i.id ? await sb.from('prize_items').update(row).eq('id', i.id) : await sb.from('prize_items').insert(row); if (r.error) errs.push(r.error.message); }
-      if (errs.length) return toast(errs[0], true); toast('Prize pool saved'); tabPrize(m); };
-  }; draw();
-}
+/* prize pool: the boxes on the site live in the page content (the old totals table is no longer shown anywhere) */
+function tabPrize(m) { tabContent(m, 'prize'); }
 
 /* activity */
 async function tabActivity(m) {
