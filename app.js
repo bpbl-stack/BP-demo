@@ -165,7 +165,7 @@ function afterRender() {
   if (!S.loaded) return; const r = route(); const key = r + '|' + (r === 'home' && regOpen() && S.view !== 'main' ? 'landing' : '');
   if (S.lastView !== key) { S.lastView = key; track('view'); S.seenSec = new Set(); }
   if (S.secObs) S.secObs.disconnect();
-  if (r === 'home' && 'IntersectionObserver' in window) { S.secObs = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; const k = e.target.id.replace(/^s-/, ''); if (S.seenSec.has(k)) return; S.seenSec.add(k); track('section', SEC_NAMES[k] || k); }), { threshold: 0.35 });
+  if (r === 'home' && 'IntersectionObserver' in window) { S.secObs = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; const k = e.target.id.replace(/^s-/, ''); if (S.seenSec.has(k)) return; S.seenSec.add(k); track('section', SEC_NAMES[k] || k); }), { rootMargin: '-45% 0px -45% 0px' }); // counted when it crosses the middle of the screen (tall sections could never be 35% visible on phones)
     $$('section[id^="s-"]').forEach(x => S.secObs.observe(x)); }
 }
 function renderInner() {
