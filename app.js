@@ -159,7 +159,7 @@ function entryRef() { let r = sessionStorage.getItem('bp_ref'); if (r === null) 
 function track(event, label) {
   if (!CONFIGURED || isAdmin() || /^(localhost|127\.)/.test(location.hostname)) return;
   const w = window.innerWidth, device = w < 700 ? 'phone' : w < 1100 && matchMedia('(pointer:coarse)').matches ? 'tablet' : 'desktop';
-  sb.rpc('track_event', { p_visitor: vid(), p_event: event, p_path: route().slice(0, 60), p_label: label ? String(label).slice(0, 120) : null, p_ref: entryRef() || null, p_device: device }).then(() => {}, () => {});
+  sb.rpc('track_event', { p_visitor: vid(), p_event: event, p_path: (route() === 'home' && showLanding() ? 'landing' : route()).slice(0, 60), p_label: label ? String(label).slice(0, 120) : null, p_ref: entryRef() || null, p_device: device }).then(() => {}, () => {});
 }
 function afterRender() {
   if (!S.loaded) return; const r = route(); const key = r + '|' + (r === 'home' && regOpen() && S.view !== 'main' ? 'landing' : '');
@@ -262,7 +262,7 @@ async function saveEditing() {
   const b = $('#ed-save'); if (b) { b.disabled = true; b.textContent = 'Saving…'; }
   const { error } = await sb.from('site_content').upsert({ id: 'site', data: S.content });
   let e2 = null; if (!error && S.regDirty) ({ error: e2 } = await sb.from('registration_settings').update({ content: S.reg.content }).eq('id', 1));
-  if (error || e2) { toast('Could not save: ' + (error || e2).message, true); if (b) { b.disabled = false; b.textContent = 'Save'; } return false; }
+  if (error || e2) { toast('Could not save: ' + (error || e2).message, true); if (b) { b.disabled = false; b.textContent = '\ud83d\udcbe Save'; } return false; }
   S.saved = clone(S.content); S.savedReg = clone(S.reg.content); S.dirty = false; S.regDirty = false; toast('\u2705 Saved! Your changes are live.'); render(); return true;
 }
 const snap = () => JSON.stringify({ c: S.content, r: S.reg.content });
@@ -913,7 +913,7 @@ function igModal() {
 }
 
 /* analytics */
-const PAGE_NAMES = { shop: 'Shop', home: 'Home page', members: 'Members area', join: 'Join page', account: 'Sign in page', vote: 'Fan vote', lounge: 'After Dark', privacy: 'Privacy page', reset: 'Password reset', check: 'Self-test' };
+const PAGE_NAMES = { shop: 'Shop', home: 'Home page', landing: 'Registration page', members: 'Members area', join: 'Join page', account: 'Sign in page', vote: 'Fan vote', lounge: 'After Dark', privacy: 'Privacy page', reset: 'Password reset', check: 'Self-test' };
 async function tabStats(m) {
   const days = S.statDays || 30;
   m.innerHTML = `<h2>📊 Analytics</h2><p class="muted">How many people visit and what they do. Private: no cookies, and your own visits aren’t counted.</p>
